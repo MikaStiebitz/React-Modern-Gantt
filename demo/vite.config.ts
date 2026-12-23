@@ -1,54 +1,48 @@
-import { defineConfig } from "vite";
+import { copyFileSync } from "node:fs";
+import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
-import tailwindcss from "@tailwindcss/vite";
-import { resolve } from "path";
+import { defineConfig } from "vite";
 
-// https://vite.dev/config/
+const library = (path: string) => resolve(import.meta.dirname, "../src", path);
+const installed = (name: string) =>
+  resolve(import.meta.dirname, "node_modules", name);
+
+// The site serves the same guide that ships with the package.
+copyFileSync(
+  resolve(import.meta.dirname, "../llms.txt"),
+  resolve(import.meta.dirname, "public/llms.txt"),
+);
+
 export default defineConfig({
-    plugins: [react(), tailwindcss()],
-    base: "./",
-    build: {
-        sourcemap: true,
-        outDir: "dist",
-    },
-    server: {
-        port: 3000,
-        open: true,
-    },
-    resolve: {
-        // The library source in ../src imports react; resolve it from demo/node_modules
-        // (Vercel only installs the demo's dependencies).
-        dedupe: ["react", "react-dom"],
-        alias: [
-            {
-                find: "react-modern-gantt/dist/index.css",
-                replacement: resolve(__dirname, "../src/styles/gantt.css"),
-            },
-            {
-                find: "react-modern-gantt",
-                replacement: resolve(__dirname, "../src/index.ts"),
-            },
-            {
-                find: "@",
-                replacement: resolve(__dirname, "../src"),
-            },
-            // Resolve these from demo/node_modules so Vercel finds them
-            // when processing library source files in ../src/
-            {
-                find: "date-fns",
-                replacement: resolve(__dirname, "node_modules/date-fns"),
-            },
-            {
-                find: "html2canvas",
-                replacement: resolve(__dirname, "node_modules/html2canvas"),
-            },
-            {
-                find: "jspdf",
-                replacement: resolve(__dirname, "node_modules/jspdf"),
-            },
-        ],
-    },
-    optimizeDeps: {
-        exclude: ["react-modern-gantt"],
-    },
+  // The library itself is written for the classic JSX runtime.
+  plugins: [react()],
+  server: { port: 3000 },
+  resolve: {
+    dedupe: ["react", "react-dom"],
+    alias: [
+      // The website shows the library as it is in ../src, not a published version.
+      {
+        find: "react-modern-gantt/styles.css",
+        replacement: library("styles/gantt.css"),
+      },
+      {
+        find: "react-modern-gantt/templates",
+        replacement: library("templates/index.ts"),
+      },
+      {
+        find: "react-modern-gantt/agent",
+        replacement: library("agent/index.ts"),
+      },
+      {
+        find: "react-modern-gantt/core",
+        replacement: library("core/index.ts"),
+      },
+      { find: "react-modern-gantt", replacement: library("index.ts") },
+      // Vercel installs only the packages of this folder, so ../src needs them from here.
+      ...["date-fns", "html2canvas", "jspdf"].map((name) => ({
+        find: name,
+        replacement: installed(name),
+      })),
+    ],
+  },
 });

@@ -1,33 +1,40 @@
+<div align="center">
+
+<img src="https://raw.githubusercontent.com/MikaStiebitz/React-Modern-Gantt/master/demo/public/logo.svg" alt="" width="64" height="64">
+
 # React Modern Gantt
 
-An interactive Gantt chart for React. Drag, resize and link tasks, scroll through time without end, and start from a template that already looks finished.
+Move one task, and the plan follows.<br>
+An interactive Gantt chart for React 17, 18 and 19.
 
-[![npm version](https://img.shields.io/npm/v/react-modern-gantt.svg)](https://www.npmjs.com/package/react-modern-gantt)
-[![license](https://img.shields.io/npm/l/react-modern-gantt.svg)](https://github.com/MikaStiebitz/React-Modern-Gantt/blob/master/LICENSE)
+[![npm version](https://img.shields.io/npm/v/react-modern-gantt?color=0b6272)](https://www.npmjs.com/package/react-modern-gantt)
+[![npm downloads](https://img.shields.io/npm/dm/react-modern-gantt?color=0b6272)](https://www.npmjs.com/package/react-modern-gantt)
+[![CI](https://github.com/MikaStiebitz/React-Modern-Gantt/actions/workflows/ci.yml/badge.svg)](https://github.com/MikaStiebitz/React-Modern-Gantt/actions/workflows/ci.yml)
+[![MIT license](https://img.shields.io/npm/l/react-modern-gantt?color=0b6272)](https://github.com/MikaStiebitz/React-Modern-Gantt/blob/master/LICENSE)
 
-[Live demo and documentation](https://react-gantt-demo.vercel.app)
+[Live demo](https://react-gantt-demo.vercel.app) | [Documentation](https://react-gantt-demo.vercel.app/docs) | [Playground](https://react-gantt-demo.vercel.app/playground) | [Templates](https://react-gantt-demo.vercel.app/templates)
 
-- **One time scale.** Bars, grid, header, links and markers get their position from the same function, so nothing drifts apart while you scroll, zoom or drag.
-- **Planning.** Dependencies of all four types with lag, automatic scheduling, critical path, baselines, milestones. Each of them can be switched off.
-- **Modular.** Toolbar, list, columns and dates can be moved, reordered or left out.
-- **Eight views**, from seconds to years, with infinite scroll and zoom.
-- **Seven themes and seven templates**, light and dark.
-- **Agent ready.** Plain JSON operations, tool definitions and a compact text form of the plan for language models.
-- Works with React 17, 18 and 19. One dependency (`date-fns`).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/MikaStiebitz/React-Modern-Gantt/master/.github/assets/preview-dark.webp">
+  <img src="https://raw.githubusercontent.com/MikaStiebitz/React-Modern-Gantt/master/.github/assets/preview-light.webp" alt="A product launch plan with a table on the left and linked tasks on a timeline. One task is being dragged, and a tooltip shows its new dates." width="100%">
+</picture>
 
-## Installation
+</div>
+
+## Why this one
+
+- **It stays precise.** Dates, bars, links and tooltip share one time scale. Nothing drifts while you scroll, zoom or drag, from a view of seconds up to years.
+- **It plans with you.** Four types of dependencies, automatic scheduling, critical path, baselines, milestones and undo. Switch on only what you need.
+- **It fits your layout.** Move, reorder or leave out the list, columns, dates and toolbar. Seven themes, light and dark, or your own colours.
+- **It works for everyone.** Mouse, touch and keyboard, on phones as well as on large screens.
+- **It is ready for AI agents.** A language model can read and change a plan through checked operations.
+- **It is light.** One dependency, `date-fns`.
+
+## Quick start
 
 ```bash
 npm install react-modern-gantt
 ```
-
-Import the stylesheet once in your app:
-
-```js
-import "react-modern-gantt/styles.css";
-```
-
-## Quick start
 
 ```jsx
 import { GanttChart, useGanttState } from "react-modern-gantt";
@@ -76,7 +83,29 @@ export function Plan() {
 <GanttChart tasks={tasks} onTasksChange={setTasks} />
 ```
 
+## Themes
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/MikaStiebitz/React-Modern-Gantt/master/.github/assets/themes-dark.webp">
+  <img src="https://raw.githubusercontent.com/MikaStiebitz/React-Modern-Gantt/master/.github/assets/themes-light.webp" alt="The same plan in six themes: default, glass, soft, aurora, minimal and blueprint." width="100%">
+</picture>
+
+`theme` takes `"default"`, `"glass"`, `"soft"`, `"aurora"`, `"minimal"`, `"blueprint"`, `"contrast"`, or your own tokens. `colorMode` is `"light"`, `"dark"` or `"system"`.
+
+```jsx
+<GanttChart tasks={tasks} theme="glass" colorMode="system" />
+
+<GanttChart
+  tasks={tasks}
+  theme={{ accentColor: "#0f766e", taskColor: "#0f766e", taskRadius: "4px" }}
+/>
+```
+
+Every colour and size is also a CSS variable that starts with `--rmg-`. [More about themes](https://react-gantt-demo.vercel.app/docs/themes)
+
 ## Templates
+
+A template is an object of props with example data. Replace `tasks` with your own and override whatever you like.
 
 ```jsx
 import { createTemplate } from "react-modern-gantt/templates";
@@ -84,16 +113,15 @@ import { createTemplate } from "react-modern-gantt/templates";
 <GanttChart {...createTemplate("roadmap")} />;
 ```
 
-| Name           | What it shows                                                             |
-| -------------- | ------------------------------------------------------------------------- |
-| `roadmap`      | Teams over several quarters. Names inside the lanes, bars get full width. |
-| `sprint`       | Two weeks by day. Work can be dragged from one person to another.         |
-| `shifts`       | One day in steps of 30 minutes. Hours per person on the right.            |
-| `launch`       | Compact table with start, duration, progress and dependencies.            |
-| `construction` | Critical path, and the original plan below every bar.                     |
-| `thesis`       | Slim bars with the names above, dates along the bottom.                   |
-
-A template is an object of props. Replace `tasks` with your own data and override whatever you like.
+| Name           | What it shows                                                   |
+| -------------- | --------------------------------------------------------------- |
+| `roadmap`      | Teams over several quarters, with the names above their rows    |
+| `sprint`       | Two weeks by day. Drag work from one person to another          |
+| `shifts`       | One day in steps of 30 minutes, with the hours of every person  |
+| `rundown`      | A live show, planned to the second                              |
+| `launch`       | A compact table with start, duration, progress and dependencies |
+| `construction` | Critical path, and the original plan below every bar            |
+| `thesis`       | Slim bars with the names above, and the dates along the bottom  |
 
 ## Data
 
@@ -122,7 +150,9 @@ interface TaskGroup {
 
 Both accept additional fields of your own. A date without a time includes that whole day: a task from Monday to Friday covers five days. Strings such as `"2026-03-02"` are local dates.
 
-## Dependencies
+## Features
+
+### Dependencies and scheduling
 
 ```jsx
 <GanttChart
@@ -134,80 +164,82 @@ Both accept additional fields of your own. A date without a time includes that w
 />
 ```
 
-| `autoSchedule` | When a task moves                                       |
-| -------------- | ------------------------------------------------------- |
-| `false`        | Nothing else happens (default).                         |
-| `"push"`       | Tasks that would break a link move later.               |
-| `"chain"`      | All following tasks move along and keep their distance. |
+| `autoSchedule` | When a task moves                                      |
+| -------------- | ------------------------------------------------------ |
+| `false`        | Nothing else happens (default)                         |
+| `"push"`       | Tasks that would break a link move later               |
+| `"chain"`      | All following tasks move along and keep their distance |
 
-Links can be written as `"id"` (finish to start), or with a type and a lag in days: `"id:SS"`, `"id:FF+1"`, `"id:FS-2"`. Links that would close a circle are refused.
+Write a link as `"id"` (finish to start), or with a type and a lag in days: `"id:SS"`, `"id:FF+1"`, `"id:FS-2"`. Links that would close a circle are refused. [More about dependencies](https://react-gantt-demo.vercel.app/docs/dependencies)
 
-## Layout
+### Editing
+
+People can move, resize, create, regroup and delete tasks. Each of these is a prop, and `editMode={false}` makes the chart read-only. Tasks snap to whole days, or to round times in the views of hours, minutes and seconds. Set your own steps with `snap`:
+
+```jsx
+<GanttChart tasks={tasks} snap={{ unit: "minute", step: 15 }} />
+```
+
+| Input    | What it does                                                                   |
+| -------- | ------------------------------------------------------------------------------ |
+| Mouse    | Drag to move, pull the ends to resize, Ctrl or Cmd and click to select several |
+| Touch    | Swipe to scroll. Hold a task, or tap it first, to move it                      |
+| Keyboard | Arrows move, Shift and arrows resize, L links, Delete removes, Escape cancels  |
+
+[More about editing](https://react-gantt-demo.vercel.app/docs/editing)
+
+### Arrangement
 
 ```jsx
 <GanttChart
   tasks={tasks}
   layout="tree" // "packed", "stacked" or "tree"
   taskListPosition="right" // "left", "right", "inline" or "hidden"
-  columns={["start", "duration", "progress"]}
-  toolbar={["title", "today", "navigation", "spacer", "zoom", "viewModes"]}
-  toolbarPosition="bottom"
   timelineHeaderPosition="top" // "top", "bottom" or "hidden"
   taskLabels="inside" // "inside", "above", "outside" or "none"
   density="compact" // "compact", "comfortable" or "spacious"
+  toolbar={["title", "today", "navigation", "spacer", "zoom", "viewModes"]}
+  columns={[
+    "start",
+    "duration",
+    { id: "owner", header: "Owner", render: ({ task }) => task?.owner },
+  ]}
 />
 ```
 
-Columns and toolbar entries can be your own:
+[More about arrangement](https://react-gantt-demo.vercel.app/docs/arrangement)
 
-```jsx
-columns={[
-  "start",
-  { id: "owner", header: "Owner", render: ({ task }) => task?.owner },
-]}
-```
-
-## Themes
-
-`theme` takes `"default"`, `"glass"`, `"aurora"`, `"minimal"`, `"soft"`, `"contrast"`, `"blueprint"`, or your own tokens:
-
-```jsx
-<GanttChart tasks={tasks} theme="glass" colorMode="system" />
-
-<GanttChart
-  tasks={tasks}
-  theme={{ accentColor: "#0f766e", taskColor: "#0f766e", taskRadius: "4px" }}
-/>
-```
-
-Every colour and size is a CSS variable with the prefix `--rmg-`, so you can also set them in your stylesheet.
-
-## Editing
-
-| Prop                | Default  | Lets people                                             |
-| ------------------- | -------- | ------------------------------------------------------- |
-| `editMode`          | `true`   | Edit at all. `false` makes the chart read-only.         |
-| `allowTaskMove`     | `true`   | Move tasks.                                             |
-| `allowTaskResize`   | `true`   | Drag both ends of a task.                               |
-| `allowProgressEdit` | `true`   | Drag the progress (with `showProgress`).                |
-| `allowRegroup`      | `false`  | Drop tasks into another group.                          |
-| `onTaskCreate`      |          | Draw a new task on an empty row.                        |
-| `onTaskDelete`      |          | Delete the focused task with the Delete key.            |
-| `snap`              | `"auto"` | Steps such as `{ unit: "week", step: 1 }`, or `"none"`. |
-
-Selected tasks move together (Ctrl or Cmd and click). Everything also works with the keyboard: arrows move, Shift and arrows resize, Escape cancels a drag. On touch screens, swiping scrolls; hold a task, or tap it first, to move it.
-
-## Infinite scroll and zoom
+### Scrolling and zoom
 
 ```jsx
 <GanttChart tasks={tasks} infiniteScroll allowZoom />
 ```
 
-Columns are added in both directions while you scroll. Dates stay exactly where they are on the screen. With `allowZoom`, Ctrl or Cmd and the mouse wheel zoom at the pointer.
+New columns appear in both directions while you scroll, and every date stays where it is. Ctrl or Cmd and the mouse wheel zoom at the pointer. [More about views](https://react-gantt-demo.vercel.app/docs/time)
 
-The ref has `scrollToDate`, `scrollToToday`, `scrollToTask`, `zoomIn`, `zoomOut`, `resetZoom`, `zoomToFit` and `getVisibleRange`.
+### Your own parts
 
-## Export
+`renderTask`, `renderTooltip`, `renderHeader` and others replace single parts. The chart still takes care of position, dragging and keyboard. For the tooltip, a list of rows is often enough:
+
+```jsx
+<GanttChart
+  tasks={tasks}
+  tooltip={[
+    "start",
+    "duration",
+    { id: "owner", label: "Owner", render: ({ task }) => task.owner },
+  ]}
+  renderTask={({ task, widthPx }) => (
+    <div className="my-bar">{widthPx > 80 ? task.name : null}</div>
+  )}
+/>
+```
+
+[More about custom parts](https://react-gantt-demo.vercel.app/docs/custom-parts)
+
+### Export as image or PDF
+
+The export uses two optional packages, which are loaded when someone exports for the first time. `jspdf` is only needed for PDF files.
 
 ```bash
 npm install html2canvas jspdf
@@ -217,12 +249,13 @@ npm install html2canvas jspdf
 const { ganttRef, exportAsPng, exportAsPdf } = useGanttExport();
 
 <GanttChart ref={ganttRef} tasks={tasks} />
-<button onClick={() => exportAsPdf("plan")}>Download PDF</button>
+<button onClick={() => exportAsPdf("plan")}>Save as PDF</button>
+<button onClick={() => exportAsPng("plan", { includeToday: false })}>
+  Save as PNG, without the line for today
+</button>
 ```
 
-`exportAsPng("plan", { includeToday: false })` leaves out the line for today. Both packages are optional and only loaded for the first export. `jspdf` is only needed for PDF files.
-
-## AI agents
+### AI agents
 
 ```js
 import {
@@ -237,26 +270,11 @@ const { tasks: next, results } = applyGanttOperations(tasks, [
 ]);
 ```
 
-`ganttTools` are tool definitions with JSON schemas. A tool call becomes an operation with `{ type: call.name, ...call.input }`. Mistakes are returned as readable errors, so a model can correct itself. In a component, `gantt.apply(operations)` makes all of it one undo step. This entry point does not need React and runs on a server.
-
-There is an [llms.txt](./llms.txt) with the complete API for coding agents. It ships with the package.
-
-## Custom rendering
-
-`renderTask`, `renderTooltip`, `renderHeader`, `renderTaskList`, `renderTimelineHeader`, `renderViewModeSelector` and `getTaskColor` replace single parts. `tooltip` picks the rows of the tooltip and takes your own ones. The chart keeps handling position, dragging and keyboard:
-
-```jsx
-<GanttChart
-  tasks={tasks}
-  renderTask={({ task, widthPx }) => (
-    <div className="my-bar">{widthPx > 80 ? task.name : null}</div>
-  )}
-/>
-```
+`ganttTools` are tool definitions with JSON schemas. Mistakes come back as readable errors, so a model can correct itself. This entry point needs no React and runs on a server. [llms.txt](./llms.txt) describes the complete API for coding agents and ships with the package. [More about agents](https://react-gantt-demo.vercel.app/docs/agents)
 
 ## Upgrading from 0.x
 
-Existing props keep working. Read the [changelog](./CHANGELOG.md) for the few things that look or behave differently.
+Existing props keep working. If you export charts, install `html2canvas` and `jspdf` yourself now. The [changelog](./CHANGELOG.md) lists everything that looks or behaves differently.
 
 ## Contributing
 
@@ -268,7 +286,7 @@ npm install
 npm run check
 ```
 
-The demo lives in `demo/` and reads the library from `src/`. [AGENTS.md](./AGENTS.md) explains the structure.
+`npm run start:demo` starts the website, which reads the library from `src/`. [AGENTS.md](./AGENTS.md) explains the structure.
 
 ## License
 

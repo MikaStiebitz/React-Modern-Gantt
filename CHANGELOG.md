@@ -11,6 +11,7 @@ The core was rewritten. Every position now comes from a single time scale instea
 - Dragging and resizing move by whole steps and never change the length of a task by accident.
 - Names stay inside their bars.
 - In the hour and minute view, dates, bars, tooltip and data always agree. Tasks snap to round times.
+- Links run behind the bars, so they no longer cover names or resize handles.
 - Linking two tasks that touch no longer creates the link in the wrong direction.
 - Group icons are sanitized. Before, markup from `icon` was inserted as it was.
 

@@ -1094,6 +1094,7 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
           ) : (
             <TaskList
               listRef={listRef}
+              showIcon
               tasks={shownGroups}
               layouts={layouts}
               layout={layout}

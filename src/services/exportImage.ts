@@ -47,6 +47,9 @@ const COLOR_PROPERTIES = [
   "stroke",
 ];
 
+/** Missing when the group names are inline or hidden. */
+const LIST = ".rmg-task-list, .rmg-task-list-custom";
+
 const HIDDEN_IN_EXPORT = [
   ".rmg-tooltip",
   ".rmg-resize-handle",
@@ -55,6 +58,8 @@ const HIDDEN_IN_EXPORT = [
   ".rmg-link-remove",
   ".rmg-dependency-hit",
   ".rmg-view-mode-wrapper",
+  ".rmg-toolbar-button",
+  ".rmg-toolbar-group",
   ".rmg-sr-only",
 ].join(",");
 
@@ -75,7 +80,7 @@ function prepareClone(
     scroller.scrollTop = 0;
     scroller.style.overflow = "visible";
     scroller.style.maxHeight = "none";
-    const list = scroller.firstElementChild as HTMLElement | null;
+    const list = scroller.querySelector<HTMLElement>(LIST);
     const timeline = scroller.querySelector<HTMLElement>(
       ".rmg-timeline-content",
     );
@@ -152,7 +157,7 @@ export async function renderToCanvas(
     backgroundColor = "#ffffff",
   } = options;
 
-  const list = element.querySelector<HTMLElement>(".rmg-container > *");
+  const list = element.querySelector<HTMLElement>(LIST);
   const timeline = element.querySelector<HTMLElement>(".rmg-timeline-content");
   const width =
     Math.max(

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   applyGanttOperations,
   type ApplyOptions,
@@ -48,7 +48,7 @@ const push = ({ past, present }: History, next: TaskGroup[]): History => ({
 export function useGanttState(
   initial: TaskGroupInput[] | (() => TaskGroupInput[]) = [],
 ): UseGanttStateReturn {
-  const [history, setHistory] = useState<History>(() => ({
+  const [history, render] = useState<History>(() => ({
     past: [],
     present: normalizeGroups(
       typeof initial === "function" ? initial() : initial,
@@ -57,25 +57,42 @@ export function useGanttState(
   }));
   const { present } = history;
 
-  const setTasks = useCallback<UseGanttStateReturn["setTasks"]>((next) => {
-    setHistory((old) =>
-      push(
-        old,
-        normalizeGroups(typeof next === "function" ? next(old.present) : next),
-      ),
-    );
+  // Calls that follow each other directly must build on one another, before
+  // React has rendered. So the latest history lives in a ref.
+  const historyRef = useRef(history);
+  const setHistory = useCallback((change: (old: History) => History) => {
+    historyRef.current = change(historyRef.current);
+    render(historyRef.current);
   }, []);
+
+  const setTasks = useCallback<UseGanttStateReturn["setTasks"]>(
+    (next) => {
+      setHistory((old) =>
+        push(
+          old,
+          normalizeGroups(
+            typeof next === "function" ? next(old.present) : next,
+          ),
+        ),
+      );
+    },
+    [setHistory],
+  );
 
   const apply = useCallback<UseGanttStateReturn["apply"]>(
     (operations, options) => {
       const list = Array.isArray(operations) ? operations : [operations];
-      const { tasks, results } = applyGanttOperations(present, list, options);
+      const { tasks, results } = applyGanttOperations(
+        historyRef.current.present,
+        list,
+        options,
+      );
       if (results.some(({ ok }) => ok)) {
         setHistory((old) => push(old, tasks));
       }
       return results;
     },
-    [present],
+    [setHistory],
   );
 
   const undo = useCallback(
@@ -89,7 +106,7 @@ export function useGanttState(
               future: [current, ...future],
             },
       ),
-    [],
+    [setHistory],
   );
   const redo = useCallback(
     () =>
@@ -102,7 +119,7 @@ export function useGanttState(
               future: future.slice(1),
             },
       ),
-    [],
+    [setHistory],
   );
 
   return useMemo(

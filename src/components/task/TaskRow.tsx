@@ -64,7 +64,7 @@ const TaskRow: React.FC<TaskRowProps> = ({
   };
   const { preview, startDrag, wasDragged } = useTaskDrag({
     gridRef,
-    scrollRef: scrollContainerRef,
+    scrollRef: scrollContainerRef ?? gridRef,
     scale,
     snap: resolveSnap("auto", viewMode),
     bounds: infiniteScroll ? null : scale,

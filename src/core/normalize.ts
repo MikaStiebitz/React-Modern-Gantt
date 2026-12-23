@@ -90,7 +90,12 @@ export function normalizeGroups(
         );
       }
     });
-    result.push({ ...group, tasks });
+    // Groups that are already fine keep their identity, so their rows do not
+    // have to render again.
+    const isUnchanged =
+      tasks.length === group.tasks?.length &&
+      tasks.every((task, i) => task === group.tasks[i]);
+    result.push(isUnchanged ? (group as TaskGroup) : { ...group, tasks });
   });
   return result;
 }

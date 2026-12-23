@@ -311,7 +311,7 @@ export interface GanttChartProps {
   highlightWeekends?: boolean;
   /** Extra vertical lines or shaded ranges, such as deadlines and holidays. */
   markers?: GanttMarker[];
-  /** Width of the list on the left. Default: 160 (240 in the tree layout) */
+  /** Width of the list on the left. Default: 168 (260 in the tree layout) */
   taskListWidth?: number | string;
   /** Shown instead of the rows when there are no groups. */
   emptyState?: React.ReactNode;
@@ -340,7 +340,7 @@ export interface TaskRowProps {
   viewMode?: ViewMode;
   /** Place every task on its own row instead of packing non-overlapping tasks together */
   stackTasks?: boolean;
-  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
+  scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
 
   // NEW: Infinite scroll support
   infiniteScroll?: boolean;

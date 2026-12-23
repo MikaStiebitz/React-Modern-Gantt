@@ -1,0 +1,148 @@
+# react-modern-gantt
+
+> Interactive Gantt chart for React 17, 18 and 19: drag, resize, dependencies, automatic scheduling, infinite scroll, themes, templates, and operations for AI agents.
+
+## Rules that prevent most mistakes
+
+- Import the stylesheet once: `import "react-modern-gantt/styles.css"`.
+- `tasks` is a list of groups, and every group has its own `tasks`. A flat list of tasks does not work.
+- Ids are unique across the whole chart, not only within a group.
+- A date without a time includes the whole day. Monday to Friday is `startDate: "2026-03-02", endDate: "2026-03-06"`, which covers five days.
+- For editable charts use `useGanttState` and spread `chartProps`, or pass `tasks` and `onTasksChange`. Do not write your own update logic.
+- Do not create the `tasks` array inline in a component that renders often. A new array counts as new data and replaces local edits.
+- To change the look use `theme`, then CSS variables (`--rmg-*`), and `renderTask` last.
+- The chart needs no wrapper with a fixed size. It is as wide as its parent. Use `maxHeight` for vertical scrolling.
+
+## Minimal editable chart
+
+```tsx
+import { GanttChart, useGanttState } from "react-modern-gantt";
+import "react-modern-gantt/styles.css";
+
+export function Plan() {
+  const gantt = useGanttState([
+    {
+      id: "design",
+      name: "Design",
+      tasks: [
+        { id: "a", name: "Wireframes", startDate: "2026-03-02", endDate: "2026-03-06", percent: 60 },
+        { id: "b", name: "User interface", startDate: "2026-03-09", endDate: "2026-03-20", dependencies: ["a"] },
+      ],
+    },
+  ]);
+  return <GanttChart {...gantt.chartProps} viewMode="week" showProgress showDependencyLinks autoSchedule="push" />;
+}
+```
+
+`useGanttState(initial)` returns `tasks`, `setTasks`, `apply(operations, options?)`, `undo`, `redo`, `canUndo`, `canRedo`, `chartProps`.
+
+## Data
+
+Task: `id`, `name`, `startDate`, `endDate` (Date, ISO string or timestamp), `color`, `percent` (0 to 100), `dependencies` (list of `"id"` or `"id:TYPE+LAG"`, with FS, SS, FF, SF and a lag in days), `milestone`, `locked`, `baseline: { startDate, endDate }`, plus any fields of your own.
+
+Group: `id`, `name`, `description`, `icon` (text or SVG markup), `tasks`, plus any fields of your own.
+
+## GanttChart props
+
+Data and time
+- `tasks` (required)
+- `startDate`, `endDate`: visible range. Default: from the tasks
+- `currentDate`: what counts as now
+- `viewMode`: "minute" | "hour" | "day" | "week" | "month" | "quarter" | "year"
+- `viewModes`: modes in the switcher, or `false`
+- `minuteStep`: minutes per column in the minute view
+- `weekStartsOn`: 0 (Sunday) to 6
+- `endDateMode`: "auto" | "inclusive" | "exclusive", for end dates at midnight
+- `locale`: date-fns locale or language code
+
+Layout
+- `title`, `headerLabel`
+- `layout`: "packed" (tasks share rows) | "stacked" (one row each) | "tree" (table with collapsible groups)
+- `stackTasks`: older name for `layout="stacked"`
+- `toolbar`: list of "title", "spacer", "viewModes", "today", "navigation", "zoom", "fit" or React elements, or `false`
+- `toolbarPosition`: "top" | "bottom"
+- `taskListPosition`: "left" | "right" | "inline" | "hidden"
+- `taskListWidth`
+- `columns`: list of "start", "end", "duration", "progress", "predecessors" or `{ id, header, width, align, render({ task, group }) }`
+- `timelineHeaderPosition`: "top" | "bottom" | "hidden"
+- `showTimelineHeader`: `false` leaves out the upper row of dates
+- `taskLabels`: "inside" | "above" | "outside" | "none"
+- `density`: "compact" | "comfortable" | "spacious"
+- `rowHeight`, `unitWidth`, `fontSize`, `maxHeight`: sizes
+- `collapsedGroups`, `defaultCollapsedGroups`, `onCollapsedGroupsChange`
+- `emptyState`
+
+Look
+- `theme`: "default" | "glass" | "minimal" | "soft" | "contrast" | "blueprint", or an object of tokens
+- `colorMode`: "light" | "dark" | "system"
+- `darkMode`: older name for `colorMode="dark"`
+- `styles`: class names for container, title, header, taskList, timeline, todayMarker, taskRow, taskItem, tooltip
+- `getTaskColor({ task, isHovered, isDragging })`
+- `showProgress`, `highlightWeekends`, `showCurrentDateMarker`, `todayLabel`
+- `markers`: list of `{ date, endDate?, label?, color? }`
+- `animationSpeed`: 0 to 1
+
+Editing
+- `editMode`: `false` makes everything read-only
+- `allowTaskMove`, `allowTaskResize`, `allowProgressEdit`: default `true`
+- `allowRegroup`: drop tasks into other groups, default `false`
+- `snap`: "auto" | "none" | `{ unit, step }`
+- `timeStep`: snap step in minutes
+- `smoothDragging`, `movementThreshold`
+
+Dependencies and planning
+- `showDependencyLinks`, `dependencyLinks` (extra links, or "auto")
+- `allowDependencyEdit`: connect and disconnect with the pointer
+- `autoSchedule`: `false` | "push" | "chain"
+- `showCriticalPath`, `showBaselines`
+
+Scrolling and zoom
+- `infiniteScroll`, `onTimelineExtend`
+- `allowZoom`: Ctrl or Cmd and wheel
+- `focusMode`: scroll to now on start and when the view changes, default `true`
+
+Events
+- `onTasksChange(tasks)`: complete new data after every change
+- `onTaskUpdate(groupId, task)`: once per changed task
+- `onTaskRegroup(task, fromGroupId, toGroupId)`
+- `onTaskCreate(groupId, { startDate, endDate })`: enables drawing on empty rows
+- `onTaskDelete(task, group)`: enables the Delete key
+- `onDependencyCreate(link)`, `onDependencyDelete(link)`
+- `onTaskClick(task, group)`, `onTaskDoubleClick(task)`, `onTaskSelect(task, isSelected)`, `onGroupClick(group)`
+- `onViewModeChange(mode)`, `onVisibleRangeChange({ start, end })`
+
+Replacing parts
+- `renderTask`, `renderTooltip`, `renderHeader`, `renderTaskList`, `renderTimelineHeader`, `renderViewModeSelector`
+
+## Ref
+
+`scrollToDate(date)`, `scrollToToday()`, `scrollToTask(id)`, `zoomIn()`, `zoomOut()`, `resetZoom()`, `zoomToFit()`, `getVisibleRange()`, `exportChart(options)`, `getDataUrl(format)`, `getBlob(format)`, `copyToClipboard()`, `getContainerElement()`.
+
+## Templates
+
+```tsx
+import { createTemplate } from "react-modern-gantt/templates";
+<GanttChart {...createTemplate("roadmap")} />
+```
+
+Names: roadmap, sprint, shifts, launch, construction, thesis. The result is an object of props with example data.
+
+## Operations for agents
+
+`react-modern-gantt/agent` does not need React.
+
+- `applyGanttOperations(tasks, operations, { autoSchedule? })` returns `{ tasks, results }`. The input is not changed. Each result has `ok`, `type`, `id` and `error`.
+- `ganttTools`: tool definitions with `name`, `description`, `inputSchema`. A call becomes `{ type: call.name, ...call.input }`.
+- `describeGantt(tasks, { now? })`: the plan as short text for a prompt.
+- `ganttJsonSchema`: schema of a whole plan for structured output.
+- `parseGantt(text)` returns `{ tasks, problems }`, `serializeGantt(tasks)` returns plain JSON data.
+
+Operation types: add_group, update_group, remove_group, add_task, update_task, move_task, remove_task, link_tasks, unlink_tasks.
+
+## Core without React
+
+`react-modern-gantt/core`: `createTimeScale`, `layoutGroup`, `resolveDrag`, `pushDependents`, `getCriticalPath`, `findDependencyCycle`, `createsCycle`, `parseDependency`, `formatDependency`, `getTaskSpan`, `normalizeGroups`.
+
+## Export
+
+`npm install html2canvas jspdf`, then `useGanttExport()` returns `ganttRef`, `exportAsPng(name)`, `exportAsJpeg(name)`, `exportAsPdf(name)`.

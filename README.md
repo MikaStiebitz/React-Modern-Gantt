@@ -12,7 +12,7 @@ An interactive Gantt chart for React 17, 18 and 19.
 [![CI](https://github.com/MikaStiebitz/React-Modern-Gantt/actions/workflows/ci.yml/badge.svg)](https://github.com/MikaStiebitz/React-Modern-Gantt/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/npm/l/react-modern-gantt?color=0b6272)](https://github.com/MikaStiebitz/React-Modern-Gantt/blob/master/LICENSE)
 
-[Live demo](https://react-gantt-demo.vercel.app) | [Documentation](https://react-gantt-demo.vercel.app/docs) | [Playground](https://react-gantt-demo.vercel.app/playground) | [Templates](https://react-gantt-demo.vercel.app/templates)
+[Live demo](https://react-modern-gantt.vercel.app) | [Documentation](https://react-modern-gantt.vercel.app/docs) | [Playground](https://react-modern-gantt.vercel.app/playground) | [Templates](https://react-modern-gantt.vercel.app/templates)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/MikaStiebitz/React-Modern-Gantt/master/.github/assets/preview-dark.webp">
@@ -101,7 +101,7 @@ export function Plan() {
 />
 ```
 
-Every colour and size is also a CSS variable that starts with `--rmg-`. [More about themes](https://react-gantt-demo.vercel.app/docs/themes)
+Every colour and size is also a CSS variable that starts with `--rmg-`. [More about themes](https://react-modern-gantt.vercel.app/docs/themes)
 
 ## Templates
 
@@ -170,7 +170,7 @@ Both accept additional fields of your own. A date without a time includes that w
 | `"push"`       | Tasks that would break a link move later               |
 | `"chain"`      | All following tasks move along and keep their distance |
 
-Write a link as `"id"` (finish to start), or with a type and a lag in days: `"id:SS"`, `"id:FF+1"`, `"id:FS-2"`. Links that would close a circle are refused. [More about dependencies](https://react-gantt-demo.vercel.app/docs/dependencies)
+Write a link as `"id"` (finish to start), or with a type and a lag in days: `"id:SS"`, `"id:FF+1"`, `"id:FS-2"`. Links that would close a circle are refused. [More about dependencies](https://react-modern-gantt.vercel.app/docs/dependencies)
 
 ### Editing
 
@@ -186,7 +186,7 @@ People can move, resize, create, regroup and delete tasks. Each of these is a pr
 | Touch    | Swipe to scroll. Hold a task, or tap it first, to move it                      |
 | Keyboard | Arrows move, Shift and arrows resize, L links, Delete removes, Escape cancels  |
 
-[More about editing](https://react-gantt-demo.vercel.app/docs/editing)
+[More about editing](https://react-modern-gantt.vercel.app/docs/editing)
 
 ### Arrangement
 
@@ -207,7 +207,7 @@ People can move, resize, create, regroup and delete tasks. Each of these is a pr
 />
 ```
 
-[More about arrangement](https://react-gantt-demo.vercel.app/docs/arrangement)
+[More about arrangement](https://react-modern-gantt.vercel.app/docs/arrangement)
 
 ### Scrolling and zoom
 
@@ -215,7 +215,7 @@ People can move, resize, create, regroup and delete tasks. Each of these is a pr
 <GanttChart tasks={tasks} infiniteScroll allowZoom />
 ```
 
-New columns appear in both directions while you scroll, and every date stays where it is. Ctrl or Cmd and the mouse wheel zoom at the pointer. [More about views](https://react-gantt-demo.vercel.app/docs/time)
+New columns appear in both directions while you scroll, and every date stays where it is. Ctrl or Cmd and the mouse wheel zoom at the pointer. [More about views](https://react-modern-gantt.vercel.app/docs/time)
 
 ### Your own parts
 
@@ -235,7 +235,7 @@ New columns appear in both directions while you scroll, and every date stays whe
 />
 ```
 
-[More about custom parts](https://react-gantt-demo.vercel.app/docs/custom-parts)
+[More about custom parts](https://react-modern-gantt.vercel.app/docs/custom-parts)
 
 ### Export as image or PDF
 
@@ -270,7 +270,7 @@ const { tasks: next, results } = applyGanttOperations(tasks, [
 ]);
 ```
 
-`ganttTools` are tool definitions with JSON schemas. Mistakes come back as readable errors, so a model can correct itself. This entry point needs no React and runs on a server. [llms.txt](./llms.txt) describes the complete API for coding agents and ships with the package. [More about agents](https://react-gantt-demo.vercel.app/docs/agents)
+`ganttTools` are tool definitions with JSON schemas. Mistakes come back as readable errors, so a model can correct itself. This entry point needs no React and runs on a server. [llms.txt](./llms.txt) describes the complete API for coding agents and ships with the package. [More about agents](https://react-modern-gantt.vercel.app/docs/agents)
 
 ## Upgrading from 0.x
 

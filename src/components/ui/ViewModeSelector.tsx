@@ -1,68 +1,51 @@
 import React from "react";
-import { ViewMode } from "@/types";
+import { ViewMode, type ViewModeSelectorRenderProps } from "../../types";
 
-interface ViewModeSelectorProps {
-  activeMode: ViewMode;
-  onChange: (mode: ViewMode) => void;
-  darkMode: boolean;
-  availableModes?: ViewMode[];
-}
+const LABELS: Record<ViewMode, string> = {
+  [ViewMode.MINUTE]: "Minute",
+  [ViewMode.HOUR]: "Hour",
+  [ViewMode.DAY]: "Day",
+  [ViewMode.WEEK]: "Week",
+  [ViewMode.MONTH]: "Month",
+  [ViewMode.QUARTER]: "Quarter",
+  [ViewMode.YEAR]: "Year",
+};
 
-/**
- * ViewModeSelector Component - Allows switching between different timeline views
- */
-const ViewModeSelector: React.FC<ViewModeSelectorProps> = ({
+const ALL_MODES = Object.keys(LABELS) as ViewMode[];
+
+/** Shown unless `viewModes` says otherwise: everything from days up. */
+export const STANDARD_VIEW_MODES = ALL_MODES.slice(2);
+
+/** Switches between the timeline views. */
+const ViewModeSelector: React.FC<ViewModeSelectorRenderProps> = ({
   activeMode,
   onChange,
   darkMode,
-  availableModes,
-}) => {
-  // All possible view modes
-  const allViewModes = [
-    { id: ViewMode.MINUTE, label: "Minute" },
-    { id: ViewMode.HOUR, label: "Hour" },
-    { id: ViewMode.DAY, label: "Day" },
-    { id: ViewMode.WEEK, label: "Week" },
-    { id: ViewMode.MONTH, label: "Month" },
-    { id: ViewMode.QUARTER, label: "Quarter" },
-    { id: ViewMode.YEAR, label: "Year" },
-  ];
-
-  // Default standard view modes (excluding MINUTE and HOUR)
-  const standardViewModes = [
-    ViewMode.DAY,
-    ViewMode.WEEK,
-    ViewMode.MONTH,
-    ViewMode.QUARTER,
-    ViewMode.YEAR,
-  ];
-
-  // Filter view modes based on availableModes prop if provided
-  // Otherwise use the standard view modes
-  const viewModes = availableModes
-    ? allViewModes.filter((mode) => availableModes.includes(mode.id))
-    : allViewModes.filter((mode) => standardViewModes.includes(mode.id));
-
-  return (
-    <div
-      className={`rmg-view-mode-selector ${darkMode ? "rmg-dark" : ""}`}
-      data-rmg-component="view-mode-selector"
-    >
-      {viewModes.map((mode) => (
-        <button
-          key={mode.id}
-          type="button"
-          className={`rmg-view-mode-button ${activeMode === mode.id ? "rmg-view-mode-button-active" : ""}`}
-          onClick={() => onChange(mode.id)}
-          data-rmg-component="view-mode-button"
-          data-view-mode={mode.id}
-          data-active={activeMode === mode.id ? "true" : "false"}
-        >
-          {mode.label}
-        </button>
-      ))}
-    </div>
-  );
-};
+  availableModes = STANDARD_VIEW_MODES,
+}) => (
+  <div
+    className={`rmg-view-mode-selector ${darkMode ? "rmg-dark" : ""}`}
+    role="group"
+    aria-label="Timeline view"
+    data-rmg-component="view-mode-selector"
+  >
+    {ALL_MODES.filter((mode) => availableModes.includes(mode)).map((mode) => (
+      <button
+        key={mode}
+        type="button"
+        className={`rmg-view-mode-button ${
+          activeMode === mode ? "rmg-view-mode-button-active" : ""
+        }`}
+        aria-pressed={activeMode === mode}
+        onClick={() => onChange(mode)}
+        data-rmg-component="view-mode-button"
+        data-view-mode={mode}
+        data-active={activeMode === mode ? "true" : "false"}
+      >
+        {LABELS[mode]}
+      </button>
+    ))}
+  </div>
+);
 
 export default ViewModeSelector;

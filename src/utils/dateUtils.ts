@@ -5,7 +5,6 @@ import {
   differenceInMonths,
   differenceInQuarters,
   differenceInYears,
-  format,
 } from "date-fns";
 
 /**
@@ -110,7 +109,7 @@ export function getDuration(
     const laterDate = start < end ? end : start;
 
     switch (viewMode) {
-      case ViewMode.MINUTE:
+      case ViewMode.MINUTE: {
         const diffMinutes = Math.round(
           (laterDate.getTime() - earlierDate.getTime()) / (1000 * 60),
         );
@@ -118,39 +117,40 @@ export function getDuration(
           value: diffMinutes,
           unit: diffMinutes === 1 ? "minute" : "minutes",
         };
-
-      case ViewMode.HOUR:
+      }
+      case ViewMode.HOUR: {
         const diffHours = Math.round(
           (laterDate.getTime() - earlierDate.getTime()) / (1000 * 60 * 60),
         );
         return { value: diffHours, unit: diffHours === 1 ? "hour" : "hours" };
-
-      case ViewMode.DAY:
+      }
+      case ViewMode.DAY: {
         const days = differenceInDays(laterDate, earlierDate) + 1;
         return { value: days, unit: days === 1 ? "day" : "days" };
-
-      case ViewMode.WEEK:
+      }
+      case ViewMode.WEEK: {
         const weeks = differenceInWeeks(laterDate, earlierDate) + 1;
         return { value: weeks, unit: weeks === 1 ? "week" : "weeks" };
-
-      case ViewMode.MONTH:
+      }
+      case ViewMode.MONTH: {
         const months = differenceInMonths(laterDate, earlierDate) + 1;
         return { value: months, unit: months === 1 ? "month" : "months" };
-
-      case ViewMode.QUARTER:
+      }
+      case ViewMode.QUARTER: {
         const quarters = differenceInQuarters(laterDate, earlierDate) + 1;
         return {
           value: quarters,
           unit: quarters === 1 ? "quarter" : "quarters",
         };
-
-      case ViewMode.YEAR:
+      }
+      case ViewMode.YEAR: {
         const years = differenceInYears(laterDate, earlierDate) + 1;
         return { value: years, unit: years === 1 ? "year" : "years" };
-
-      default:
+      }
+      default: {
         const defaultDays = differenceInDays(laterDate, earlierDate) + 1;
         return { value: defaultDays, unit: defaultDays === 1 ? "day" : "days" };
+      }
     }
   } catch (error) {
     console.error("Error calculating duration:", error);

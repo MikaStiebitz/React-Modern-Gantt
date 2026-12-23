@@ -1,141 +1,146 @@
 {
-    "name": "react-modern-gantt",
-    "version": "0.9.0",
-    "description": "A modern, customizable Gantt chart component for React applications with export functionality",
-    "main": "dist/index.cjs",
-    "module": "dist/index.esm.js",
-    "types": "dist/index.d.ts",
-    "type": "module",
-    "files": [
-        "dist"
-    ],
-    "scripts": {
-        "build": "rollup -c",
-        "dev": "rollup -c -w",
-        "start": "npm run dev & npm run start:demo",
-        "start:demo": "cd demo && npm run dev",
-        "build:demo": "cd demo && npm run build",
-        "lint": "eslint src --ext .ts,.tsx",
-        "lint:fix": "eslint src --ext .ts,.tsx --fix",
-        "test": "jest",
-        "test:watch": "jest --watch",
-        "test:coverage": "jest --coverage"
+  "name": "react-modern-gantt",
+  "version": "1.0.0",
+  "description": "Interactive Gantt chart for React: drag and drop, dependencies, infinite scroll, six themes, ready-made templates and tools for AI agents",
+  "keywords": [
+    "react",
+    "gantt",
+    "gantt-chart",
+    "timeline",
+    "project-management",
+    "scheduler",
+    "planning",
+    "roadmap",
+    "dependencies",
+    "critical-path",
+    "ai-agent"
+  ],
+  "homepage": "https://react-gantt-demo.vercel.app",
+  "bugs": "https://github.com/MikaStiebitz/React-Modern-Gantt/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MikaStiebitz/React-Modern-Gantt.git"
+  },
+  "license": "MIT",
+  "author": "Mika Stiebitz",
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     },
-    "keywords": [
-        "react",
-        "gantt",
-        "chart",
-        "timeline",
-        "project-management",
-        "scheduler",
-        "planning",
-        "roadmap",
-        "export",
-        "pdf",
-        "image"
-    ],
-    "author": "Mika Stiebitz",
-    "license": "MIT",
-    "repository": {
-        "type": "git",
-        "url": "https://github.com/MikaStiebitz/React-Modern-Gantt/"
+    "./core": {
+      "import": {
+        "types": "./dist/core.d.ts",
+        "default": "./dist/core.js"
+      },
+      "require": {
+        "types": "./dist/core.d.cts",
+        "default": "./dist/core.cjs"
+      }
     },
-    "peerDependencies": {
-        "react": "^17.0.0 || ^18.0.0 || ^19.0.0",
-        "react-dom": "^17.0.0 || ^18.0.0 || ^19.0.0",
-        "typescript": "^4.0.0 || ^5.0.0 || ^6.0.0"
+    "./templates": {
+      "import": {
+        "types": "./dist/templates.d.ts",
+        "default": "./dist/templates.js"
+      },
+      "require": {
+        "types": "./dist/templates.d.cts",
+        "default": "./dist/templates.cjs"
+      }
     },
-    "peerDependenciesMeta": {
-        "html2canvas": {
-            "optional": true
-        },
-        "jspdf": {
-            "optional": true
-        }
+    "./agent": {
+      "import": {
+        "types": "./dist/agent.d.ts",
+        "default": "./dist/agent.js"
+      },
+      "require": {
+        "types": "./dist/agent.d.cts",
+        "default": "./dist/agent.cjs"
+      }
     },
-    "optionalDependencies": {
-        "html2canvas": "^1.4.1",
-        "jspdf": "^4.2.1"
+    "./styles.css": "./dist/index.css",
+    "./dist/index.css": "./dist/index.css",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "llms.txt",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsdown && node scripts/build-css.mjs",
+    "dev": "tsdown --watch",
+    "start:demo": "npm --prefix demo run dev",
+    "build:demo": "npm --prefix demo run build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:compat": "node scripts/compat.mjs",
+    "check:package": "publint --strict && attw --pack . --profile node16 --exclude-entrypoints styles.css dist/index.css",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm test && npm run build && npm run check:package",
+    "prepublishOnly": "npm run check"
+  },
+  "dependencies": {
+    "date-fns": "^4.4.0"
+  },
+  "peerDependencies": {
+    "html2canvas": "^1.4.1",
+    "jspdf": "^2.5.2 || ^3.0.0 || ^4.0.0",
+    "react": "^17.0.0 || ^18.0.0 || ^19.0.0",
+    "react-dom": "^17.0.0 || ^18.0.0 || ^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "html2canvas": {
+      "optional": true
     },
-    "devDependencies": {
-        "@eslint/js": "^9.39.5",
-        "@rollup/plugin-commonjs": "^29.0.3",
-        "@rollup/plugin-node-resolve": "^16.0.3",
-        "@rollup/plugin-terser": "^1.0.2",
-        "@rollup/plugin-typescript": "^12.3.1",
-        "@rollup/pluginutils": "^5.5.1",
-        "@testing-library/jest-dom": "^7.0.1",
-        "@testing-library/react": "^16.3.3",
-        "@testing-library/user-event": "^14.6.12",
-        "@types/jest": "^30.0.0",
-        "@types/react": "^19.3.0",
-        "@types/react-dom": "^19.3.0",
-        "@typescript-eslint/eslint-plugin": "^8.72.2",
-        "@typescript-eslint/parser": "^8.72.2",
-        "autoprefixer": "^10.6.2",
-        "baseline-browser-mapping": "^2.11.37",
-        "eslint": "^9.39.5",
-        "eslint-config-prettier": "^10.1.8",
-        "eslint-plugin-prettier": "^5.5.7",
-        "eslint-plugin-react": "^7.37.5",
-        "eslint-plugin-react-hooks": "^7.1.1",
-        "identity-obj-proxy": "^3.0.0",
-        "jest": "^30.5.2",
-        "jest-environment-jsdom": "^30.5.2",
-        "minimatch": "^11.0.8",
-        "postcss": "^8.5.33",
-        "prettier": "^3.10.1",
-        "rollup": "^4.68.4",
-        "rollup-plugin-dts": "^6.5.1",
-        "rollup-plugin-peer-deps-external": "^2.2.4",
-        "rollup-plugin-postcss": "^4.0.2",
-        "ts-jest": "^29.4.15",
-        "ts-node": "^10.9.2",
-        "tslib": "^2.9.1",
-        "typescript": "^6.0.3"
-    },
-    "dependencies": {
-        "date-fns": "^4.4.0"
-    },
-    "overrides": {
-        "@testing-library/react": {
-            "react": "^19.0.0",
-            "react-dom": "^19.0.0"
-        },
-        "glob": {
-            ".": "^14.0.6",
-            "minimatch": "^11.0.8"
-        },
-        "test-exclude": {
-            "minimatch": "^11.0.8"
-        },
-        "@typescript-eslint/typescript-estree": {
-            "minimatch": "^11.0.8"
-        }
-    },
-    "sideEffects": [
-        "*.css",
-        "./styles/gantt.css"
-    ],
-    "exports": {
-        ".": {
-            "import": {
-                "types": "./dist/index.d.ts",
-                "default": "./dist/index.esm.js"
-            },
-            "require": {
-                "types": "./dist/index.d.cts",
-                "default": "./dist/index.cjs"
-            }
-        },
-        "./dist/index.css": "./dist/index.css",
-        "./package.json": "./package.json"
-    },
-    "typesVersions": {
-        "*": {
-            "*": [
-                "dist/index.d.ts"
-            ]
-        }
+    "jspdf": {
+      "optional": true
     }
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.6",
+    "@eslint/js": "^10.0.1",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.1",
+    "html2canvas": "^1.4.1",
+    "jsdom": "^31.3.0",
+    "jspdf": "^4.2.1",
+    "lightningcss": "^1.33.0",
+    "prettier": "^3.10.3",
+    "publint": "^0.3.25",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsdown": "^0.23.11",
+    "typescript": "~6.0",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  }
 }

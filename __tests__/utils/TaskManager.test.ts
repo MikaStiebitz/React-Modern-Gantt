@@ -1,23 +1,24 @@
-import { TaskService } from '../../src/services/TaskService';
-import { Task, ViewMode } from '../../src/types';
+import { TaskService } from "../../src/services/TaskService";
+import type { Task } from "../../src/types";
 
-describe('TaskService', () => {
-  describe('calculateDatesFromPosition', () => {
-    test('calculates correct dates from pixel position', () => {
+describe("TaskService", () => {
+  describe("calculateDatesFromPosition", () => {
+    test("calculates correct dates from pixel position", () => {
       const startDate = new Date(2023, 0, 1); // Jan 1
       const endDate = new Date(2023, 1, 28); // Feb 28
       const totalMonths = 2;
       const monthWidth = 150;
 
       // Left = 75px (25% of timeline), Width = 75px (25% of timeline)
-      const { newStartDate, newEndDate } = TaskService.calculateDatesFromPosition(
-        75,
-        75,
-        startDate,
-        endDate,
-        totalMonths,
-        monthWidth
-      );
+      const { newStartDate, newEndDate } =
+        TaskService.calculateDatesFromPosition(
+          75,
+          75,
+          startDate,
+          endDate,
+          totalMonths,
+          monthWidth,
+        );
 
       // Should be around Jan 15 to Jan 30
       expect(newStartDate.getMonth()).toBe(0); // January
@@ -25,21 +26,22 @@ describe('TaskService', () => {
       expect(newEndDate.getMonth()).toBe(0); // January
     });
 
-    test('constrains dates to timeline boundaries', () => {
+    test("constrains dates to timeline boundaries", () => {
       const startDate = new Date(2023, 0, 1);
       const endDate = new Date(2023, 1, 28);
       const totalMonths = 2;
       const monthWidth = 150;
 
       // Try to position task before timeline start
-      const { newStartDate, newEndDate } = TaskService.calculateDatesFromPosition(
-        -50,
-        75,
-        startDate,
-        endDate,
-        totalMonths,
-        monthWidth
-      );
+      const { newStartDate, newEndDate } =
+        TaskService.calculateDatesFromPosition(
+          -50,
+          75,
+          startDate,
+          endDate,
+          totalMonths,
+          monthWidth,
+        );
 
       // Should be constrained to start at timeline start
       expect(newStartDate.getTime()).toBe(startDate.getTime());
@@ -47,11 +49,11 @@ describe('TaskService', () => {
     });
   });
 
-  describe('createUpdatedTask', () => {
-    test('creates task with updated dates', () => {
+  describe("createUpdatedTask", () => {
+    test("creates task with updated dates", () => {
       const task: Task = {
-        id: '1',
-        name: 'Test Task',
+        id: "1",
+        name: "Test Task",
         startDate: new Date(2023, 0, 1),
         endDate: new Date(2023, 0, 15),
         percent: 50,
@@ -60,21 +62,25 @@ describe('TaskService', () => {
       const newStartDate = new Date(2023, 0, 10);
       const newEndDate = new Date(2023, 0, 25);
 
-      const updatedTask = TaskService.createUpdatedTask(task, newStartDate, newEndDate);
+      const updatedTask = TaskService.createUpdatedTask(
+        task,
+        newStartDate,
+        newEndDate,
+      );
 
-      expect(updatedTask.id).toBe('1');
-      expect(updatedTask.name).toBe('Test Task');
+      expect(updatedTask.id).toBe("1");
+      expect(updatedTask.name).toBe("Test Task");
       expect(updatedTask.startDate.getTime()).toBe(newStartDate.getTime());
       expect(updatedTask.endDate.getTime()).toBe(newEndDate.getTime());
       expect(updatedTask.percent).toBe(50); // Other properties preserved
     });
   });
 
-  describe('calculateTaskPixelPosition', () => {
-    test('calculates correct pixel position', () => {
+  describe("calculateTaskPixelPosition", () => {
+    test("calculates correct pixel position", () => {
       const task: Task = {
-        id: '1',
-        name: 'Test Task',
+        id: "1",
+        name: "Test Task",
         startDate: new Date(2023, 0, 15), // Middle of January
         endDate: new Date(2023, 0, 31), // End of January
       };
@@ -89,7 +95,7 @@ describe('TaskService', () => {
         startDate,
         endDate,
         totalMonths,
-        monthWidth
+        monthWidth,
       );
 
       // Task starts halfway through month 1 of 2
@@ -103,10 +109,10 @@ describe('TaskService', () => {
       expect(widthPx).toBeLessThan(100);
     });
 
-    test('constrains task to timeline boundaries', () => {
+    test("constrains task to timeline boundaries", () => {
       const task: Task = {
-        id: '1',
-        name: 'Test Task',
+        id: "1",
+        name: "Test Task",
         startDate: new Date(2022, 11, 15), // December 15, 2022 (before timeline)
         endDate: new Date(2023, 2, 15), // March 15, 2023 (after timeline)
       };
@@ -121,7 +127,7 @@ describe('TaskService', () => {
         startDate,
         endDate,
         totalMonths,
-        monthWidth
+        monthWidth,
       );
 
       // Task should be constrained to start at timeline start
@@ -132,20 +138,21 @@ describe('TaskService', () => {
     });
   });
 
-  describe('getLiveDatesFromElement', () => {
-    test('returns timeline dates when element is null', () => {
+  describe("getLiveDatesFromElement", () => {
+    test("returns timeline dates when element is null", () => {
       const startDate = new Date(2023, 0, 1);
       const endDate = new Date(2023, 1, 28);
       const totalMonths = 2;
       const monthWidth = 150;
 
-      const { startDate: resultStartDate, endDate: resultEndDate } = TaskService.getLiveDatesFromElement(
-        null,
-        startDate,
-        endDate,
-        totalMonths,
-        monthWidth
-      );
+      const { startDate: resultStartDate, endDate: resultEndDate } =
+        TaskService.getLiveDatesFromElement(
+          null,
+          startDate,
+          endDate,
+          totalMonths,
+          monthWidth,
+        );
 
       expect(resultStartDate.getTime()).toBe(startDate.getTime());
       expect(resultEndDate.getTime()).toBe(endDate.getTime());

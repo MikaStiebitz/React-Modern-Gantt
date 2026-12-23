@@ -1,8 +1,10 @@
-import { Task, ViewMode } from "@/types";
+import { ViewMode, type Task } from "../types";
 
 /**
  * Service for detecting and resolving task collisions/overlaps
  * Used for arranging tasks in rows to prevent visual overlapping
+ *
+ * @deprecated Use `layoutGroup` from `react-modern-gantt/core`.
  */
 export class CollisionService {
   /**

@@ -1,113 +1,216 @@
 import React from "react";
-import { TaskGroup, ViewMode, TaskListProps } from "@/types";
-import { CollisionService } from "@/services";
+import {
+  DEFAULT_ROW_HEIGHT,
+  getGroupHeight,
+  type GroupLayout,
+} from "../../core/layout";
+import { CollisionService } from "../../services/CollisionService";
+import type { Task, TaskGroup, TaskListProps } from "../../types";
+import type { ResolvedColumn } from "./columns";
+import GroupIcon from "./GroupIcon";
+import GroupToggle from "./GroupToggle";
 
-/**
- * TaskList Component - Displays the list of task groups on the left side of the Gantt chart
- */
-const TaskList: React.FC<TaskListProps> = ({
+const NO_COLUMNS: ResolvedColumn[] = [];
+
+interface InternalTaskListProps extends TaskListProps {
+  /** Heights as computed by the chart, so both sides always line up. */
+  layouts?: GroupLayout[];
+  listRef?: React.Ref<HTMLDivElement>;
+  style?: React.CSSProperties;
+  hasBands?: boolean;
+  /** Only used by the tree layout to skip rows that are out of view. */
+  isVisible?: (index: number) => boolean;
+  columns?: ResolvedColumn[];
+  side?: string;
+}
+
+/** Runs a click handler for Enter and Space on elements that are not buttons. */
+const onActivate = (action: () => void) => (event: React.KeyboardEvent) => {
+  if (event.target !== event.currentTarget) return;
+  if (event.key !== "Enter" && event.key !== " ") return;
+  event.preventDefault();
+  action();
+};
+
+/** The list of groups (and in the tree layout, tasks) left of the timeline. */
+const TaskList: React.FC<InternalTaskListProps> = ({
   tasks = [],
   headerLabel = "Resources",
   showIcon = false,
   showTaskCount = false,
   showDescription = true,
-  rowHeight = 40,
+  rowHeight = DEFAULT_ROW_HEIGHT,
   className = "",
   onGroupClick,
+  onTaskClick,
+  onToggleGroup,
   viewMode,
   stackTasks = false,
+  layout,
+  collapsedGroups,
   showTimelineHeader = true,
+  hasBands = false,
+  layouts,
+  listRef,
+  style,
+  isVisible,
+  columns = NO_COLUMNS,
+  side,
 }) => {
-  // Validate task groups array
-  const validTasks = Array.isArray(tasks) ? tasks : [];
+  const isTree = layout === "tree";
 
-  // Calculate height for each group based on tasks
-  const getGroupHeight = (taskGroup: TaskGroup) => {
-    if (!taskGroup.tasks || !Array.isArray(taskGroup.tasks)) {
-      return 60; // Default height for empty groups
+  const getHeight = (group: TaskGroup, index: number): number => {
+    if (layouts?.[index]) return layouts[index].height;
+    if (isTree) {
+      const isCollapsed = collapsedGroups?.includes(group.id);
+      return rowHeight * (1 + (isCollapsed ? 0 : (group.tasks?.length ?? 0)));
     }
-
-    const taskRows = CollisionService.detectOverlaps(
-      taskGroup.tasks,
+    const rows = CollisionService.detectOverlaps(
+      group.tasks,
       viewMode,
-      stackTasks,
+      stackTasks || layout === "stacked",
     );
-    return Math.max(60, taskRows.length * rowHeight + 20);
+    return getGroupHeight(rows.length, rowHeight);
   };
 
-  // Handle group click
-  const handleGroupClick = (group: TaskGroup) => {
-    if (onGroupClick) {
-      onGroupClick(group);
-    }
+  const renderCells = (group: TaskGroup, task: Task | null) =>
+    columns.map(({ id, width, align, render }) => (
+      <span
+        key={id}
+        className="rmg-list-cell"
+        style={{ width: `${width}px`, textAlign: align }}
+        data-column={id}
+      >
+        {render(task, group)}
+      </span>
+    ));
+
+  const renderTree = (group: TaskGroup) => {
+    const isCollapsed = Boolean(collapsedGroups?.includes(group.id));
+    const row = { height: `${rowHeight}px` };
+    return (
+      <>
+        <div className="rmg-tree-group" style={row}>
+          <GroupToggle
+            group={group}
+            isCollapsed={isCollapsed}
+            onToggle={onToggleGroup}
+          />
+          <span
+            className="rmg-task-group-name"
+            data-rmg-component="task-group-name"
+          >
+            {group.name || "Unnamed"}
+          </span>
+          {columns.length === 0 && (
+            <span className="rmg-task-group-count">{group.tasks.length}</span>
+          )}
+          {renderCells(group, null)}
+        </div>
+        {!isCollapsed &&
+          group.tasks.map((task) => (
+            <div
+              key={task.id}
+              className="rmg-tree-task"
+              style={row}
+              title={task.name}
+              onClick={(event) => {
+                event.stopPropagation();
+                onTaskClick?.(task, group);
+              }}
+              data-tree-task={task.id}
+            >
+              <span className="rmg-tree-task-name">{task.name}</span>
+              {columns.length === 0 &&
+                typeof task.percent === "number" &&
+                !task.milestone && (
+                  <span className="rmg-tree-task-percent">{task.percent}%</span>
+                )}
+              {renderCells(group, task)}
+            </div>
+          ))}
+      </>
+    );
   };
 
   return (
     <div
+      ref={listRef}
       className={`rmg-task-list ${className}`}
+      style={style}
       data-rmg-component="task-list"
+      data-side={side}
     >
-      {/* Header - CSS handles the height adjustment based on view mode */}
       <div
         className="rmg-task-list-header"
         data-show-timeline-header={showTimelineHeader}
+        data-has-bands={hasBands ? "true" : undefined}
       >
-        {headerLabel}
+        <span className="rmg-list-header-name">{headerLabel}</span>
+        {columns.map(({ id, header, width, align }) => (
+          <span
+            key={id}
+            className="rmg-list-cell"
+            style={{ width: `${width}px`, textAlign: align }}
+          >
+            {header}
+          </span>
+        ))}
       </div>
 
-      {/* Task Groups */}
-      {validTasks.map((taskGroup) => {
-        if (!taskGroup) return null;
-
-        const groupHeight = getGroupHeight(taskGroup);
-
+      {(Array.isArray(tasks) ? tasks : []).map((group, index) => {
+        if (!group) return null;
+        const click = () => onGroupClick?.(group);
+        const interactive = onGroupClick && !isTree;
         return (
           <div
-            key={`task-group-${taskGroup.id || "unknown"}`}
-            className="rmg-task-group"
-            style={{ height: `${groupHeight}px` }}
-            onClick={() => handleGroupClick(taskGroup)}
-            data-testid={`task-group-${taskGroup.id || "unknown"}`}
+            key={`task-group-${group.id || "unknown"}`}
+            className={`rmg-task-group ${isTree ? "rmg-task-group-tree" : ""}`}
+            style={{ height: `${getHeight(group, index)}px` }}
+            onClick={click}
+            {...(interactive
+              ? { role: "button", tabIndex: 0, onKeyDown: onActivate(click) }
+              : null)}
+            data-clickable={onGroupClick ? "true" : undefined}
+            data-testid={`task-group-${group.id || "unknown"}`}
             data-rmg-component="task-group"
-            data-group-id={taskGroup.id}
+            data-group-id={group.id}
           >
-            <div className="rmg-task-group-content">
-              {/* Icon (if enabled) */}
-              {showIcon && taskGroup.icon && (
-                <span
-                  className="rmg-task-group-icon"
-                  dangerouslySetInnerHTML={{ __html: taskGroup.icon }}
-                  data-rmg-component="task-group-icon"
-                />
-              )}
-
-              {/* Group name */}
-              <div
-                className="rmg-task-group-name"
-                data-rmg-component="task-group-name"
-              >
-                {taskGroup.name || "Unnamed"}
-              </div>
-            </div>
-
-            {/* Description (if available and enabled) */}
-            {showDescription && taskGroup.description && (
-              <div
-                className="rmg-task-group-description"
-                data-rmg-component="task-group-description"
-              >
-                {taskGroup.description}
-              </div>
-            )}
-
-            {/* Task count (if enabled) */}
-            {showTaskCount && taskGroup.tasks && taskGroup.tasks.length > 0 && (
-              <div
-                className="rmg-task-group-count"
-                data-rmg-component="task-group-count"
-              >
-                {taskGroup.tasks.length}{" "}
-                {taskGroup.tasks.length === 1 ? "task" : "tasks"}
+            {isVisible && !isVisible(index) ? null : isTree ? (
+              renderTree(group)
+            ) : (
+              <div className="rmg-list-row">
+                <div className="rmg-list-main">
+                  <div className="rmg-task-group-content">
+                    {showIcon && group.icon && <GroupIcon icon={group.icon} />}
+                    <div
+                      className="rmg-task-group-name"
+                      data-rmg-component="task-group-name"
+                      title={group.name}
+                    >
+                      {group.name || "Unnamed"}
+                    </div>
+                  </div>
+                  {showDescription && group.description && (
+                    <div
+                      className="rmg-task-group-description"
+                      data-rmg-component="task-group-description"
+                      title={group.description}
+                    >
+                      {group.description}
+                    </div>
+                  )}
+                  {showTaskCount && group.tasks?.length > 0 && (
+                    <div
+                      className="rmg-task-group-count"
+                      data-rmg-component="task-group-count"
+                    >
+                      {group.tasks.length}{" "}
+                      {group.tasks.length === 1 ? "task" : "tasks"}
+                    </div>
+                  )}
+                </div>
+                {renderCells(group, null)}
               </div>
             )}
           </div>
@@ -117,4 +220,4 @@ const TaskList: React.FC<TaskListProps> = ({
   );
 };
 
-export default TaskList;
+export default React.memo(TaskList);

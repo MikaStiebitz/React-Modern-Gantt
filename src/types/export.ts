@@ -1,3 +1,5 @@
+import type { DateInput } from "./core";
+
 /**
  * Export-related types for React Modern Gantt
  */
@@ -183,7 +185,28 @@ export interface GanttChartRef {
   /**
    * Scroll to a specific date
    */
-  scrollToDate: (date: Date) => void;
+  scrollToDate: (date: DateInput) => void;
+  /**
+   * Scroll to a task, both horizontally and vertically
+   */
+  scrollToTask: (taskId: string) => void;
+  /**
+   * Make the columns wider or narrower around the centre of the view
+   */
+  zoomIn: () => void;
+  zoomOut: () => void;
+  /**
+   * Reset the zoom to the default column width
+   */
+  resetZoom: () => void;
+  /**
+   * Choose the view mode and column width that show the whole project
+   */
+  zoomToFit: () => void;
+  /**
+   * The time range that is currently visible
+   */
+  getVisibleRange: () => { start: Date; end: Date } | null;
 
   /**
    * Scroll to show "today" in view

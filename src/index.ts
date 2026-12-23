@@ -1,12 +1,12 @@
 /**
  * React Modern Gantt
- * A flexible, customizable Gantt chart component for React applications
+ *
+ * Import the stylesheet once in your app: `react-modern-gantt/styles.css`.
+ * More entry points: `/core` (dates and scheduling without React), `/templates`
+ * (ready-made charts) and `/agent` (tools for AI agents).
  *
  * @module react-modern-gantt
  */
-
-// Import styles directly (this creates a side effect - the CSS will be loaded)
-import "./styles/gantt.css";
 
 // Re-export self-contained GanttChart as default export
 import GanttChartWithStyles from "./with-styles";
@@ -26,16 +26,20 @@ export { Timeline, TodayMarker } from "./components/timeline";
 export { Tooltip, ViewModeSelector } from "./components/ui";
 
 // Hooks
-export { useGanttExport } from "./hooks";
-export type { UseGanttExportReturn } from "./hooks";
+export { useGanttExport, useGanttState } from "./hooks";
+export type { UseGanttExportReturn, UseGanttStateReturn } from "./hooks";
 
 // Types
 export type {
   // Core types
   Task,
   TaskGroup,
+  TaskInput,
+  TaskGroupInput,
+  DateInput,
   GanttStyles,
   DependencyLink,
+  DependencyType,
 
   // Component props
   GanttChartProps,
@@ -57,6 +61,12 @@ export type {
 
   // Utility types
   TaskInteraction,
+  TaskDragType,
+  ViewModeInput,
+  GanttMarker,
+  GanttColumn,
+  GanttColumnDefinition,
+  GanttToolbarItem,
 
   // Export types
   ExportFormat,
@@ -90,4 +100,22 @@ export {
 } from "./utils";
 
 // Export themes
-export { defaultTheme, darkTheme } from "./themes";
+export {
+  GANTT_THEME_NAMES,
+  applyTheme,
+  darkTheme,
+  defaultTheme,
+  materialTheme,
+  themeToCssVariables,
+} from "./themes";
+export type { GanttTheme, GanttThemeName, GanttThemeTokens } from "./themes";
+
+// Core building blocks that appear in the props
+export type {
+  EndDateMode,
+  GanttLayout,
+  GanttTaskLabels,
+  SnapOption,
+  SnapStep,
+  WeekStart,
+} from "./core";

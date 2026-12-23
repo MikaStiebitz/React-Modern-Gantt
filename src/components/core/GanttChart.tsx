@@ -1,75 +1,133 @@
 import React, {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
   useRef,
   useState,
-  useEffect,
-  useLayoutEffect,
-  useImperativeHandle,
-  forwardRef,
 } from "react";
+import { flushSync } from "react-dom";
+import { isWeekend } from "date-fns";
+import { toDate } from "../../core/dates";
+import { shiftTaskBySteps } from "../../core/drag";
 import {
-  GanttChartProps,
+  DEFAULT_ROW_HEIGHT,
+  layoutGroup,
+  type GanttLayout,
+  type GroupLayout,
+} from "../../core/layout";
+import {
+  resolveLinks,
+  routeLink,
+  withDependency,
+  withoutDependency,
+  type ResolvedLink,
+} from "../../core/links";
+import {
+  DEFAULT_UNIT_WIDTH,
+  getBaseRange,
+  getTaskRange,
+} from "../../core/range";
+import { createsCycle, getCriticalPath } from "../../core/schedule";
+import { resolveSnap } from "../../core/snap";
+import { createTimeScale, type WeekStart } from "../../core/timeScale";
+import {
+  getListInsets,
+  prefersReducedMotion,
+  useInstanceId,
+  useIsomorphicLayoutEffect,
+  useLatest,
+  useNow,
+  useSystemDarkMode,
+} from "../../hooks/internal";
+import {
+  applyChange,
+  replaceTask,
+  useTaskData,
+  type ScheduleOptions,
+  type TaskChange,
+} from "../../hooks/useTaskData";
+import { useTaskDrag, type DragPreview } from "../../hooks/useTaskDrag";
+import { useTimeline } from "../../hooks/useTimeline";
+import { useVerticalWindow } from "../../hooks/useVerticalWindow";
+import { ExportService } from "../../services/ExportService";
+import { themeToCssVariables } from "../../themes";
+import {
   ViewMode,
-  TaskGroup,
-  Task,
-  GanttChartRef,
-  ExportOptions,
-  ExportResult,
-  ExportFormat,
-  DependencyLink,
-} from "@/types";
-import { getMonthsBetween, findEarliestDate, findLatestDate } from "@/utils";
-import { Timeline, TodayMarker, DependencyLinks } from "@/components/timeline";
-import { ViewModeSelector } from "@/components/ui";
-import { TaskRow, TaskList } from "@/components/task";
-import { ExportService } from "@/services/ExportService";
-import {
-  addDays,
-  addHours,
-  addMinutes,
-  addQuarters,
-  startOfQuarter,
-  addYears,
-  startOfYear,
-} from "date-fns";
-import { CollisionService } from "@/services/CollisionService";
+  type DependencyLink,
+  type GanttChartProps,
+  type GanttChartRef,
+  type GanttToolbarItem,
+  type Task,
+  type TaskGroup,
+} from "../../types";
+import { describeTask, hasBands, resolveLocale } from "../../utils/format";
+import GanttRow from "../task/GanttRow";
+import { resolveColumns } from "../task/columns";
+import TaskList from "../task/TaskList";
+import { DependencyLinks, MarkerLine, TimelineHeader } from "../timeline";
+import { Tooltip, ViewModeSelector } from "../ui";
+import { STANDARD_VIEW_MODES } from "../ui/ViewModeSelector";
+import Toolbar from "./Toolbar";
+
+const NO_TASKS: GanttChartProps["tasks"] = [];
+const DEFAULT_TOOLBAR: readonly GanttToolbarItem[] = [
+  "title",
+  "spacer",
+  "viewModes",
+];
+const ROW_HEIGHTS = { compact: 34, comfortable: 40, spacious: 52 };
+const MIN_UNIT_WIDTH = 6;
+const MAX_UNIT_WIDTH = 800;
+/** From this many tasks on, only the visible ones are in the DOM. */
+const VIRTUALIZE_FROM = 200;
+
+const classNames = (...names: (string | false | null | undefined)[]) =>
+  names.filter(Boolean).join(" ");
+
+const px = (value: number | string) =>
+  typeof value === "number" ? `${value}px` : value;
 
 /**
- * GanttChart Component with ViewMode support and Export functionality
- * A modern, customizable Gantt chart for project timelines
+ * Interactive Gantt chart.
+ *
+ * Time and pixels are converted by one `TimeScale` (see `core/timeScale.ts`).
+ * Everything below draws what that scale says and keeps no positions itself.
  */
-const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
-  (
-    {
-      tasks = [],
-      startDate: customStartDate,
-      endDate: customEndDate,
+export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
+  (props, ref) => {
+    const {
+      tasks: tasksProp = NO_TASKS,
+      startDate,
+      endDate,
       title = "Project Timeline",
-      currentDate = new Date(),
+      currentDate,
       showCurrentDateMarker = true,
-      todayLabel = "Today",
-      editMode = true, // Global master switch - default true
-      allowProgressEdit = true, // Default true
-      allowTaskResize = true, // Default true
-      allowTaskMove = true, // Default true
+      todayLabel,
+      editMode = true,
+      allowProgressEdit = true,
+      allowTaskResize = true,
+      allowTaskMove = true,
       headerLabel = "Resources",
       showProgress = false,
       darkMode = false,
-      locale = "default",
+      colorMode,
+      theme = "default",
+      locale,
       styles = {},
       viewMode = ViewMode.MONTH,
-      viewModes, // Array of allowed view modes or false to hide
-      showTimelineHeader = true, // Show hierarchical header (month/year)
+      viewModes,
+      showTimelineHeader = true,
       smoothDragging = true,
       movementThreshold = 3,
       animationSpeed = 0.25,
-      minuteStep = 5, // Default to 5-minute intervals
+      minuteStep = 5,
       infiniteScroll = false,
       onTimelineExtend,
       focusMode = true,
       showDependencyLinks = false,
       dependencyLinks,
-
-      // Custom rendering functions
       renderTaskList,
       renderTask,
       renderTooltip,
@@ -77,1133 +135,987 @@ const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
       renderHeader,
       renderTimelineHeader,
       getTaskColor,
-
-      // Event handlers
       onTaskUpdate,
+      onTasksChange,
+      onTaskRegroup,
+      onTaskCreate,
+      onTaskDelete,
+      onDependencyCreate,
+      onDependencyDelete,
+      onVisibleRangeChange,
       onTaskClick,
       onTaskSelect,
       onTaskDoubleClick,
       onGroupClick,
       onViewModeChange,
-
-      // Visual customization
       fontSize,
-      rowHeight = 40,
+      density = "comfortable",
+      rowHeight = ROW_HEIGHTS[density] ?? DEFAULT_ROW_HEIGHT,
+      toolbar = DEFAULT_TOOLBAR,
+      toolbarPosition = "top",
+      taskListPosition = "left",
+      columns: columnsProp,
+      timelineHeaderPosition = "top",
+      taskLabels = "inside",
       stackTasks = false,
+      layout: layoutProp,
+      collapsedGroups: controlledCollapsed,
+      defaultCollapsedGroups,
+      onCollapsedGroupsChange,
       timeStep,
+      snap: snapProp,
+      endDateMode = "auto",
+      weekStartsOn: weekStartsOnProp,
+      unitWidth: unitWidthProp,
+      allowZoom = false,
+      allowRegroup = false,
+      allowDependencyEdit = false,
+      autoSchedule = false,
+      showBaselines = false,
+      showCriticalPath = false,
+      highlightWeekends = true,
+      markers,
+      taskListWidth,
+      emptyState,
       maxHeight,
-    },
-    ref,
-  ) => {
-    const containerRef = useRef<HTMLDivElement>(null);
-    const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-    const [activeViewMode, setActiveViewMode] = useState<ViewMode>(viewMode);
-    const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
-    const [viewUnitWidth, setViewUnitWidth] = useState<number>(150);
-    const [isAutoScrolling, setIsAutoScrolling] = useState<boolean>(false);
+    } = props;
 
-    // Add a forceRender counter to trigger re-renders when tasks update
-    const [forceRender, setForceRender] = useState<number>(0);
+    const rootRef = useRef<HTMLDivElement>(null);
+    const scrollRef = useRef<HTMLDivElement>(null);
+    const listRef = useRef<HTMLDivElement>(null);
+    const gridRef = useRef<HTMLDivElement>(null);
+    const instanceId = useInstanceId();
 
-    // Calculate timeline bounds
-    const derivedStartDate = customStartDate || findEarliestDate(tasks);
-    const derivedEndDate = customEndDate || findLatestDate(tasks);
+    const systemDark = useSystemDarkMode(colorMode === "system");
+    const isDark = colorMode ? colorMode === "dark" || systemDark : darkMode;
+    const layout: GanttLayout =
+      layoutProp ?? (stackTasks ? "stacked" : "packed");
+    const isTree = layout === "tree";
+    const isInline = taskListPosition === "inline";
+    const hasList = taskListPosition === "left" || taskListPosition === "right";
+    const dateLocale = resolveLocale(locale);
+    const weekStartsOn = (weekStartsOnProp ??
+      dateLocale?.options?.weekStartsOn ??
+      1) as WeekStart;
 
-    // --- Infinite scroll bookkeeping ---
-    // Guards against firing extension repeatedly while a re-render is pending.
-    const isExtendingRef = useRef<boolean>(false);
-    // When extending to the left we must preserve the viewport position, since
-    // every task's pixel offset shifts as the start date moves earlier.
-    const pendingLeftExtendRef = useRef<{
-      prevScrollWidth: number;
-      prevScrollLeft: number;
+    // ---- State ------------------------------------------------------------
+
+    const [groups, setGroups] = useTaskData(tasksProp);
+    const [activeMode, setActiveMode] = useState(viewMode as ViewMode);
+    const [zoom, setZoom] = useState(1);
+    const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+    const [isAutoScrolling, setIsAutoScrolling] = useState(false);
+    const [isExporting, setIsExporting] = useState(false);
+    const [announcement, setAnnouncement] = useState("");
+    const [ownCollapsed, setOwnCollapsed] = useState<string[]>(
+      defaultCollapsedGroups ?? [],
+    );
+    const [hover, setHover] = useState<{
+      taskId: string;
+      x: number;
+      y: number;
     } | null>(null);
-    // Always-current values so the scroll listener can stay subscribed without
-    // re-binding on every render.
-    const extendStateRef = useRef({
-      startDate: derivedStartDate,
-      endDate: derivedEndDate,
-      viewMode: activeViewMode,
-    });
-    extendStateRef.current = {
-      startDate: derivedStartDate,
-      endDate: derivedEndDate,
-      viewMode: activeViewMode,
-    };
 
-    // Expose export methods via ref
-    useImperativeHandle(
-      ref,
-      () => ({
-        exportChart: async (options?: ExportOptions): Promise<ExportResult> => {
-          if (!containerRef.current) {
-            return {
-              success: false,
-              error: "Container element not available",
-            };
-          }
-          return ExportService.export(containerRef.current, {
-            ...options,
-            backgroundColor: darkMode
-              ? "#1f2937"
-              : options?.backgroundColor || "#ffffff",
-          });
-        },
+    const [lastModeProp, setLastModeProp] = useState(viewMode);
+    if (lastModeProp !== viewMode) {
+      setLastModeProp(viewMode);
+      setActiveMode(viewMode as ViewMode);
+      setZoom(1);
+    }
 
-        getDataUrl: async (
-          format?: ExportFormat,
-          options?: Omit<ExportOptions, "format" | "filename">,
-        ): Promise<string | null> => {
-          if (!containerRef.current) return null;
-          return ExportService.getDataUrl(containerRef.current, format, {
-            ...options,
-            backgroundColor: darkMode
-              ? "#1f2937"
-              : options?.backgroundColor || "#ffffff",
-          });
-        },
+    const collapsedGroups = controlledCollapsed ?? ownCollapsed;
 
-        getBlob: async (
-          format?: ExportFormat,
-          options?: Omit<ExportOptions, "format" | "filename">,
-        ): Promise<Blob | null> => {
-          if (!containerRef.current) return null;
-          return ExportService.getBlob(containerRef.current, format, {
-            ...options,
-            backgroundColor: darkMode
-              ? "#1f2937"
-              : options?.backgroundColor || "#ffffff",
-          });
-        },
+    // ---- Time scale -------------------------------------------------------
 
-        copyToClipboard: async (
-          options?: Omit<ExportOptions, "format" | "filename">,
-        ): Promise<boolean> => {
-          if (!containerRef.current) return false;
-          return ExportService.copyToClipboard(containerRef.current, {
-            ...options,
-            backgroundColor: darkMode
-              ? "#1f2937"
-              : options?.backgroundColor || "#ffffff",
-          });
-        },
+    const start = startDate === undefined ? null : toDate(startDate);
+    const end = endDate === undefined ? null : toDate(endDate);
+    const startTime = start?.getTime() ?? null;
+    const endTime = end?.getTime() ?? null;
+    const now = useNow(currentDate === undefined ? null : toDate(currentDate));
+    // Only an empty chart depends on the current time.
+    const emptyAnchor = groups.some((group) => group.tasks.length > 0)
+      ? 0
+      : now.getTime();
 
-        getContainerElement: (): HTMLDivElement | null => {
-          return containerRef.current;
-        },
-
-        scrollToDate: (date: Date): void => {
-          if (!scrollContainerRef.current) return;
-
-          const timeUnitsArray = getTimeUnitsForMode(activeViewMode);
-          const targetIndex = findDateIndex(
-            date,
-            timeUnitsArray,
-            activeViewMode,
-          );
-
-          if (targetIndex >= 0) {
-            const scrollPosition = targetIndex * viewUnitWidth;
-            scrollContainerRef.current.scrollLeft =
-              scrollPosition - scrollContainerRef.current.clientWidth / 2;
-          }
-        },
-
-        scrollToToday: (): void => {
-          scrollToNow(activeViewMode, viewUnitWidth);
-        },
-      }),
-      [darkMode, activeViewMode, viewUnitWidth],
+    const baseRange = useMemo(
+      () =>
+        getBaseRange(groups, {
+          startDate: startTime === null ? null : new Date(startTime),
+          endDate: endTime === null ? null : new Date(endTime),
+          now: new Date(emptyAnchor),
+          viewMode: activeMode,
+          minuteStep,
+          weekStartsOn,
+          endDateMode,
+        }),
+      [
+        groups,
+        startTime,
+        endTime,
+        emptyAnchor,
+        activeMode,
+        minuteStep,
+        weekStartsOn,
+        endDateMode,
+      ],
     );
 
-    // Helper to find date index in time units
-    const findDateIndex = (
-      date: Date,
-      timeUnits: Date[],
-      mode: ViewMode,
-    ): number => {
-      switch (mode) {
-        case ViewMode.MINUTE:
-          return timeUnits.findIndex(
-            (d) =>
-              d.getHours() === date.getHours() &&
-              Math.floor(d.getMinutes() / (minuteStep || 5)) ===
-                Math.floor(date.getMinutes() / (minuteStep || 5)) &&
-              d.getDate() === date.getDate() &&
-              d.getMonth() === date.getMonth() &&
-              d.getFullYear() === date.getFullYear(),
-          );
-        case ViewMode.HOUR:
-          return timeUnits.findIndex(
-            (d) =>
-              d.getHours() === date.getHours() &&
-              d.getDate() === date.getDate() &&
-              d.getMonth() === date.getMonth() &&
-              d.getFullYear() === date.getFullYear(),
-          );
-        case ViewMode.DAY:
-          return timeUnits.findIndex(
-            (d) =>
-              d.getDate() === date.getDate() &&
-              d.getMonth() === date.getMonth() &&
-              d.getFullYear() === date.getFullYear(),
-          );
-        case ViewMode.WEEK:
-          return timeUnits.findIndex((d) => {
-            const weekEndDate = new Date(d);
-            weekEndDate.setDate(d.getDate() + 6);
-            return date >= d && date <= weekEndDate;
+    const defaultUnitWidth = unitWidthProp ?? DEFAULT_UNIT_WIDTH[activeMode];
+    const timeline = useTimeline({
+      scrollRef,
+      listRef,
+      viewMode: activeMode,
+      baseRange,
+      controlledStart: startTime,
+      controlledEnd: endTime,
+      unitWidth: Math.max(MIN_UNIT_WIDTH, defaultUnitWidth * zoom),
+      stretch:
+        !infiniteScroll &&
+        endTime !== null &&
+        unitWidthProp === undefined &&
+        zoom === 1,
+      minuteStep,
+      weekStartsOn,
+      infinite: infiniteScroll,
+      now,
+      focusNow: focusMode,
+      renderAll: isExporting,
+      onExtend: onTimelineExtend,
+      onVisibleRangeChange,
+    });
+    const { scale, visible } = timeline;
+
+    // ---- Links ------------------------------------------------------------
+
+    const links = useMemo(
+      () =>
+        showDependencyLinks || autoSchedule || showCriticalPath
+          ? resolveLinks(groups, dependencyLinks)
+          : [],
+      [
+        groups,
+        dependencyLinks,
+        showDependencyLinks,
+        autoSchedule,
+        showCriticalPath,
+      ],
+    );
+    const linked = useMemo(
+      () =>
+        new Set(
+          showDependencyLinks
+            ? links
+                .filter(({ type }) => type.startsWith("F"))
+                .map(({ from }) => from)
+            : [],
+        ),
+      [showDependencyLinks, links],
+    );
+    const schedule = useMemo(
+      (): ScheduleOptions | null =>
+        autoSchedule
+          ? {
+              mode: autoSchedule === "chain" ? "chain" : "push",
+              links,
+              endDateMode,
+            }
+          : null,
+      [autoSchedule, links, endDateMode],
+    );
+
+    // ---- Changes ----------------------------------------------------------
+
+    const commit = (change: TaskChange, rules = schedule) => {
+      const { from, to = from } = change;
+      const result = applyChange(groups, change, rules);
+      setGroups(result.groups);
+      setAnnouncement(describeTask(result.task, dateLocale));
+      if (from === to) onTaskUpdate?.(from, result.task);
+      else onTaskRegroup?.(result.task, from, to);
+      result.others.forEach(({ groupId, task }) =>
+        onTaskUpdate?.(groupId, task),
+      );
+      onTasksChange?.(result.groups);
+    };
+
+    const findTask = (id: string) => {
+      for (const group of groups) {
+        const task = group.tasks.find((other) => other.id === id);
+        if (task) return { group, task };
+      }
+      return null;
+    };
+    const getName = (id: string) => findTask(id)?.task.name ?? id;
+
+    const createLink = (link: DependencyLink) => {
+      const target = findTask(link.to);
+      if (!target) return;
+      const { from, to, type = "FS", lag = 0 } = link;
+      const others = links.filter((old) => old.from !== from || old.to !== to);
+      commit(
+        { task: withDependency(target.task, link), from: target.group.id },
+        // The new link counts right away.
+        schedule && {
+          ...schedule,
+          links: [...others, { from, to, type, lag }],
+        },
+      );
+      setAnnouncement(`${getName(link.from)} linked to ${target.task.name}`);
+      onDependencyCreate?.(link);
+    };
+
+    const removeLink = (link: ResolvedLink) => {
+      const target = findTask(link.to);
+      const next = target && withoutDependency(target.task, link.from);
+      // Links from the `dependencyLinks` prop belong to the parent component.
+      if (
+        target &&
+        next &&
+        next.dependencies?.length !== target.task.dependencies?.length
+      ) {
+        const result = replaceTask(groups, next, target.group.id);
+        setGroups(result);
+        onTaskUpdate?.(target.group.id, next);
+        onTasksChange?.(result);
+      }
+      setAnnouncement("Link removed");
+      onDependencyDelete?.(link);
+    };
+
+    const snap = useMemo(
+      () => resolveSnap(snapProp, activeMode, minuteStep, timeStep),
+      [snapProp, activeMode, minuteStep, timeStep],
+    );
+    /** Selected tasks move together with the one that is dragged. */
+    const toChange = useCallback(
+      (change: DragPreview): TaskChange => ({
+        task: change.task,
+        from: change.fromGroupId,
+        to: change.toGroupId,
+        together: {
+          ids: selected.has(change.task.id) ? selected : [],
+          steps: change.type === "move" ? change.steps : 0,
+          snap,
+        },
+      }),
+      [selected, snap],
+    );
+    const drag = useTaskDrag({
+      gridRef,
+      scrollRef,
+      listRef,
+      scale,
+      snap,
+      endDateMode,
+      bounds: infiniteScroll ? null : scale,
+      smooth: smoothDragging,
+      threshold: movementThreshold,
+      allowRegroup,
+      onCommit: (change) => commit(toChange(change)),
+      onLink: createLink,
+      canLink: (link) =>
+        !createsCycle(
+          link,
+          links.filter(({ from, to }) => from !== link.from || to !== link.to),
+        ),
+      onDraw: (groupId, from, to) =>
+        onTaskCreate?.(groupId, { startDate: from, endDate: to }),
+      onAutoScroll: setIsAutoScrolling,
+    });
+    const { preview, draw, link: linkPreview } = drag;
+
+    // While dragging, the chart shows what releasing the pointer would do.
+    const shownGroups = useMemo(
+      () =>
+        preview
+          ? applyChange(
+              groups,
+              toChange(preview),
+              preview.type === "progress" ? null : schedule,
+            ).groups
+          : groups,
+      [groups, preview, schedule, toChange],
+    );
+
+    const critical = useMemo(
+      () =>
+        showCriticalPath
+          ? new Set(getCriticalPath(shownGroups, { links, endDateMode }))
+          : null,
+      [showCriticalPath, shownGroups, links, endDateMode],
+    );
+
+    // ---- Layout -----------------------------------------------------------
+
+    // Groups that did not change keep their layout object, and with it their
+    // rendered row.
+    const layoutCache = useMemo(
+      () => ({
+        options: {
+          scale,
+          layout,
+          rowHeight,
+          endDateMode,
+          labels: taskLabels,
+          laneHeader: isInline,
+        },
+        entries: new WeakMap<TaskGroup, GroupLayout>(),
+      }),
+      [scale, layout, rowHeight, endDateMode, taskLabels, isInline],
+    );
+    const layouts = useMemo(
+      () =>
+        shownGroups.map((group) => {
+          const collapsed = isTree && collapsedGroups.includes(group.id);
+          const cached = layoutCache.entries.get(group);
+          if (cached && cached.collapsed === collapsed) return cached;
+          const next = layoutGroup(group, {
+            ...layoutCache.options,
+            collapsed,
           });
-        case ViewMode.MONTH:
-          return timeUnits.findIndex(
-            (d) =>
-              d.getMonth() === date.getMonth() &&
-              d.getFullYear() === date.getFullYear(),
-          );
-        case ViewMode.QUARTER:
-          const dateQuarter = Math.floor(date.getMonth() / 3);
-          return timeUnits.findIndex(
-            (d) =>
-              Math.floor(d.getMonth() / 3) === dateQuarter &&
-              d.getFullYear() === date.getFullYear(),
-          );
-        case ViewMode.YEAR:
-          return timeUnits.findIndex(
-            (d) => d.getFullYear() === date.getFullYear(),
-          );
-        default:
-          return -1;
-      }
-    };
+          layoutCache.entries.set(group, next);
+          return next;
+        }),
+      [shownGroups, layoutCache, isTree, collapsedGroups],
+    );
 
-    // NEW: Infinite scroll - extend timeline when needed.
-    // Reads the latest bounds/mode from a ref so it works both from the drag
-    // auto-scroll (TaskRow) and the proactive scroll listener below.
-    const handleTimelineExtension = (direction: "left" | "right") => {
-      if (!infiniteScroll || !onTimelineExtend) return;
-
-      const {
-        startDate: curStart,
-        endDate: curEnd,
-        viewMode: curMode,
-      } = extendStateRef.current;
-
-      const extensionAmount = getExtensionAmount(curMode);
-      let newStartDate = curStart;
-      let newEndDate = curEnd;
-
-      if (direction === "left") {
-        newStartDate = subtractTimeUnits(curStart, extensionAmount, curMode);
-      } else {
-        newEndDate = addTimeUnits(curEnd, extensionAmount, curMode);
-      }
-
-      onTimelineExtend(direction, newStartDate, newEndDate);
-    };
-
-    // Helper to get extension amount based on view mode
-    const getExtensionAmount = (mode: ViewMode): number => {
-      switch (mode) {
-        case ViewMode.MINUTE:
-          return 60; // Add 1 hour
-        case ViewMode.HOUR:
-          return 24; // Add 1 day
-        case ViewMode.DAY:
-          return 7; // Add 1 week
-        case ViewMode.WEEK:
-          return 4; // Add 1 month
-        case ViewMode.MONTH:
-          return 3; // Add 3 months
-        case ViewMode.QUARTER:
-          return 4; // Add 1 year
-        case ViewMode.YEAR:
-          return 5; // Add 5 years
-        default:
-          return 3;
-      }
-    };
-
-    // Helper to add time units
-    const addTimeUnits = (date: Date, amount: number, mode: ViewMode): Date => {
-      switch (mode) {
-        case ViewMode.MINUTE:
-          return addMinutes(date, amount);
-        case ViewMode.HOUR:
-          return addHours(date, amount);
-        case ViewMode.DAY:
-          return addDays(date, amount);
-        case ViewMode.WEEK:
-          return addDays(date, amount * 7);
-        case ViewMode.MONTH:
-          return new Date(
-            date.getFullYear(),
-            date.getMonth() + amount,
-            date.getDate(),
-          );
-        case ViewMode.QUARTER:
-          return addQuarters(date, amount);
-        case ViewMode.YEAR:
-          return addYears(date, amount);
-        default:
-          return date;
-      }
-    };
-
-    // Helper to subtract time units
-    const subtractTimeUnits = (
-      date: Date,
-      amount: number,
-      mode: ViewMode,
-    ): Date => {
-      switch (mode) {
-        case ViewMode.MINUTE:
-          return addMinutes(date, -amount);
-        case ViewMode.HOUR:
-          return addHours(date, -amount);
-        case ViewMode.DAY:
-          return addDays(date, -amount);
-        case ViewMode.WEEK:
-          return addDays(date, -amount * 7);
-        case ViewMode.MONTH:
-          return new Date(
-            date.getFullYear(),
-            date.getMonth() - amount,
-            date.getDate(),
-          );
-        case ViewMode.QUARTER:
-          return addQuarters(date, -amount);
-        case ViewMode.YEAR:
-          return addYears(date, -amount);
-        default:
-          return date;
-      }
-    };
-
-    // Time unit calculation functions
-    const getTimeUnits = () => {
-      switch (activeViewMode) {
-        case ViewMode.MINUTE:
-          return getMinutesBetween(
-            derivedStartDate,
-            derivedEndDate,
-            minuteStep,
-          );
-        case ViewMode.HOUR:
-          return getHoursBetween(derivedStartDate, derivedEndDate);
-        case ViewMode.DAY:
-          return getDaysBetween(derivedStartDate, derivedEndDate);
-        case ViewMode.WEEK:
-          return getWeeksBetween(derivedStartDate, derivedEndDate);
-        case ViewMode.MONTH:
-          return getMonthsBetween(derivedStartDate, derivedEndDate);
-        case ViewMode.QUARTER:
-          return getQuartersBetween(derivedStartDate, derivedEndDate);
-        case ViewMode.YEAR:
-          return getYearsBetween(derivedStartDate, derivedEndDate);
-        default:
-          return getMonthsBetween(derivedStartDate, derivedEndDate);
-      }
-    };
-
-    // Get minutes between dates with configurable step - OPTIMIZED for performance
-    const getMinutesBetween = (
-      start: Date,
-      end: Date,
-      step: number = 5,
-    ): Date[] => {
-      const minutes: Date[] = [];
-      let currentDate = new Date(start);
-      currentDate.setSeconds(0, 0);
-
-      // Round to nearest minute step
-      const currentMinutes = currentDate.getMinutes();
-      const roundedMinutes = Math.floor(currentMinutes / step) * step;
-      currentDate.setMinutes(roundedMinutes);
-
-      const endDateAdjusted = new Date(end);
-      endDateAdjusted.setMinutes(endDateAdjusted.getMinutes(), 59, 999);
-
-      // PERFORMANCE: Limit minute view to max 500 intervals to prevent lag
-      const maxIntervals = 500;
-      let intervalCount = 0;
-
-      while (currentDate <= endDateAdjusted && intervalCount < maxIntervals) {
-        minutes.push(new Date(currentDate));
-        currentDate = addMinutes(currentDate, step);
-        intervalCount++;
-      }
-
-      // If we hit the limit, warn and show reduced view
-      if (intervalCount >= maxIntervals) {
-        console.warn(
-          `Minute view limited to ${maxIntervals} intervals for performance. ` +
-            `Consider using a larger time range or switching to Hour view.`,
-        );
-      }
-
-      return minutes;
-    };
-
-    // Get hours between dates
-    const getHoursBetween = (start: Date, end: Date): Date[] => {
-      const hours: Date[] = [];
-      let currentDate = new Date(start);
-      currentDate.setMinutes(0, 0, 0);
-
-      const endDateAdjusted = new Date(end);
-      endDateAdjusted.setHours(endDateAdjusted.getHours(), 59, 59, 999);
-
-      while (currentDate <= endDateAdjusted) {
-        hours.push(new Date(currentDate));
-        currentDate = addHours(currentDate, 1);
-      }
-
-      return hours;
-    };
-
-    // Get days between dates
-    const getDaysBetween = (start: Date, end: Date): Date[] => {
-      const days: Date[] = [];
-      let currentDate = new Date(start);
-      currentDate.setHours(0, 0, 0, 0);
-
-      const endDateAdjusted = new Date(end);
-      endDateAdjusted.setHours(23, 59, 59, 999);
-
-      while (currentDate <= endDateAdjusted) {
-        days.push(new Date(currentDate));
-        currentDate = addDays(currentDate, 1);
-      }
-
-      return days;
-    };
-
-    // Get weeks between dates
-    const getWeeksBetween = (start: Date, end: Date): Date[] => {
-      const weeks: Date[] = [];
-      let currentDate = new Date(start);
-
-      while (currentDate <= end) {
-        weeks.push(new Date(currentDate));
-        currentDate = addDays(currentDate, 7);
-      }
-
-      return weeks;
-    };
-
-    // Get quarters between dates
-    const getQuartersBetween = (start: Date, end: Date): Date[] => {
-      const quarters: Date[] = [];
-      let currentDate = startOfQuarter(new Date(start));
-
-      while (currentDate <= end) {
-        quarters.push(new Date(currentDate));
-        currentDate = addQuarters(currentDate, 1);
-      }
-
-      return quarters;
-    };
-
-    // Get years between dates
-    const getYearsBetween = (start: Date, end: Date): Date[] => {
-      const years: Date[] = [];
-      let currentDate = startOfYear(new Date(start));
-
-      while (currentDate <= end) {
-        years.push(new Date(currentDate));
-        currentDate = addYears(currentDate, 1);
-      }
-
-      return years;
-    };
-
-    // Find current unit index for highlighting
-    const getCurrentUnitIndex = (): number => {
-      const today = new Date();
-
-      switch (activeViewMode) {
-        case ViewMode.MINUTE:
-          return timeUnits.findIndex(
-            (date) =>
-              date.getHours() === today.getHours() &&
-              Math.floor(date.getMinutes() / (minuteStep || 5)) ===
-                Math.floor(today.getMinutes() / (minuteStep || 5)) &&
-              date.getDate() === today.getDate() &&
-              date.getMonth() === today.getMonth() &&
-              date.getFullYear() === today.getFullYear(),
-          );
-        case ViewMode.HOUR:
-          return timeUnits.findIndex(
-            (date) =>
-              date.getHours() === today.getHours() &&
-              date.getDate() === today.getDate() &&
-              date.getMonth() === today.getMonth() &&
-              date.getFullYear() === today.getFullYear(),
-          );
-        case ViewMode.DAY:
-          return timeUnits.findIndex(
-            (date) =>
-              date.getDate() === today.getDate() &&
-              date.getMonth() === today.getMonth() &&
-              date.getFullYear() === today.getFullYear(),
-          );
-        case ViewMode.WEEK:
-          return timeUnits.findIndex((date) => {
-            const weekEndDate = new Date(date);
-            weekEndDate.setDate(date.getDate() + 6);
-            return today >= date && today <= weekEndDate;
-          });
-        case ViewMode.MONTH:
-          return timeUnits.findIndex(
-            (date) =>
-              date.getMonth() === today.getMonth() &&
-              date.getFullYear() === today.getFullYear(),
-          );
-        case ViewMode.QUARTER:
-          const todayQuarter = Math.floor(today.getMonth() / 3);
-          return timeUnits.findIndex(
-            (date) =>
-              Math.floor(date.getMonth() / 3) === todayQuarter &&
-              date.getFullYear() === today.getFullYear(),
-          );
-        case ViewMode.YEAR:
-          return timeUnits.findIndex(
-            (date) => date.getFullYear() === today.getFullYear(),
-          );
-        default:
-          return -1;
-      }
-    };
-
-    // Get available view modes based on props
-    const getAvailableViewModes = (): ViewMode[] | false => {
-      // If viewModes is explicitly set to false, return false to hide selector
-      if (viewModes === false) {
-        return false;
-      }
-
-      // If viewModes is provided as an array, use it
-      if (Array.isArray(viewModes)) {
-        return viewModes;
-      }
-
-      // Default standard view modes
-      return [
-        ViewMode.DAY,
-        ViewMode.WEEK,
-        ViewMode.MONTH,
-        ViewMode.QUARTER,
-        ViewMode.YEAR,
-      ];
-    };
-
-    // Get time units and calculate current unit index
-    const timeUnits = getTimeUnits();
-    const totalUnits = timeUnits.length;
-    const currentUnitIndex = getCurrentUnitIndex();
-
-    // Handle auto-scrolling state
-    const handleAutoScrollingChange = (isScrolling: boolean) => {
-      setIsAutoScrolling(isScrolling);
-      if (scrollContainerRef.current) {
-        if (isScrolling) {
-          scrollContainerRef.current.classList.add("rmg-auto-scrolling");
-        } else {
-          scrollContainerRef.current.classList.remove("rmg-auto-scrolling");
-        }
-      }
-    };
-
-    // Task interaction handlers
-    const handleTaskUpdate = (groupId: string, updatedTask: Task) => {
-      if (onTaskUpdate) {
-        try {
-          const ensuredTask = {
-            ...updatedTask,
-            startDate:
-              updatedTask.startDate instanceof Date
-                ? updatedTask.startDate
-                : new Date(updatedTask.startDate),
-            endDate:
-              updatedTask.endDate instanceof Date
-                ? updatedTask.endDate
-                : new Date(updatedTask.endDate),
-          };
-
-          // Force a re-render to update collision detection
-          setForceRender((prev) => prev + 1);
-
-          onTaskUpdate(groupId, ensuredTask);
-        } catch (error) {
-          console.error("Error in handleTaskUpdate:", error);
-        }
-      }
-    };
-
-    const handleTaskClick = (task: Task, group: TaskGroup) => {
-      if (onTaskClick) {
-        try {
-          onTaskClick(task, group);
-        } catch (error) {
-          console.error("Error in handleTaskClick:", error);
-        }
-      }
-    };
-
-    const handleTaskSelect = (task: Task, isSelected: boolean) => {
-      setSelectedTaskIds((prev) => {
-        if (isSelected) {
-          return [...prev, task.id];
-        } else {
-          return prev.filter((id) => id !== task.id);
-        }
+    const taskCount = useMemo(
+      () => groups.reduce((sum, group) => sum + group.tasks.length, 0),
+      [groups],
+    );
+    const virtualize = taskCount >= VIRTUALIZE_FROM && !isExporting;
+    const rowWindow = useVerticalWindow(
+      scrollRef,
+      virtualize && maxHeight !== undefined,
+    );
+    const rowIsVisible = useMemo(() => {
+      if (!rowWindow) return undefined;
+      let top = 0;
+      const shown = layouts.map(({ height }) => {
+        const isShown = top + height >= rowWindow.from && top <= rowWindow.to;
+        top += height;
+        return isShown;
       });
+      return (index: number) => shown[index];
+    }, [layouts, rowWindow]);
 
-      if (onTaskSelect) {
-        try {
-          onTaskSelect(task, isSelected);
-        } catch (error) {
-          console.error("Error in onTaskSelect handler:", error);
-        }
+    const columns = useMemo(
+      () => resolveColumns(columnsProp, { locale: dateLocale, endDateMode }),
+      [columnsProp, dateLocale, endDateMode],
+    );
+
+    const units = useMemo(
+      () => scale.unitsBetween(visible.from, visible.to),
+      [scale, visible],
+    );
+    const todayX = scale.dateToX(now);
+    const todayIndex =
+      now >= scale.start && now < scale.end
+        ? Math.floor(todayX / scale.unitWidth)
+        : -1;
+
+    const weekends = useMemo(() => {
+      if (!highlightWeekends) return [];
+      if (activeMode === ViewMode.DAY) {
+        return units
+          .filter((unit) => isWeekend(unit.start))
+          .map(({ x, width }) => ({ x, width }));
       }
-    };
-
-    // Calculate scroll position to center "now" in view
-    const calculateScrollToNow = (
-      mode: ViewMode,
-      unitWidth: number,
-      timeUnitsArray: Date[],
-    ): number => {
-      if (!scrollContainerRef.current || timeUnitsArray.length === 0) return 0;
-
-      const container = scrollContainerRef.current;
-      const today = new Date();
-
-      // Find the current unit index directly from timeUnits
-      let currentIndex = -1;
-      switch (mode) {
-        case ViewMode.MINUTE:
-          currentIndex = timeUnitsArray.findIndex(
-            (date) =>
-              date.getHours() === today.getHours() &&
-              Math.floor(date.getMinutes() / (minuteStep || 5)) ===
-                Math.floor(today.getMinutes() / (minuteStep || 5)) &&
-              date.getDate() === today.getDate() &&
-              date.getMonth() === today.getMonth() &&
-              date.getFullYear() === today.getFullYear(),
-          );
-          break;
-        case ViewMode.HOUR:
-          currentIndex = timeUnitsArray.findIndex(
-            (date) =>
-              date.getHours() === today.getHours() &&
-              date.getDate() === today.getDate() &&
-              date.getMonth() === today.getMonth() &&
-              date.getFullYear() === today.getFullYear(),
-          );
-          break;
-        case ViewMode.DAY:
-          currentIndex = timeUnitsArray.findIndex(
-            (date) =>
-              date.getDate() === today.getDate() &&
-              date.getMonth() === today.getMonth() &&
-              date.getFullYear() === today.getFullYear(),
-          );
-          break;
-        case ViewMode.WEEK:
-          currentIndex = timeUnitsArray.findIndex((date) => {
-            const weekEndDate = new Date(date);
-            weekEndDate.setDate(date.getDate() + 6);
-            return today >= date && today <= weekEndDate;
-          });
-          break;
-        case ViewMode.MONTH:
-          currentIndex = timeUnitsArray.findIndex(
-            (date) =>
-              date.getMonth() === today.getMonth() &&
-              date.getFullYear() === today.getFullYear(),
-          );
-          break;
-        case ViewMode.QUARTER:
-          const todayQuarter = Math.floor(today.getMonth() / 3);
-          currentIndex = timeUnitsArray.findIndex(
-            (date) =>
-              Math.floor(date.getMonth() / 3) === todayQuarter &&
-              date.getFullYear() === today.getFullYear(),
-          );
-          break;
-        case ViewMode.YEAR:
-          currentIndex = timeUnitsArray.findIndex(
-            (date) => date.getFullYear() === today.getFullYear(),
-          );
-          break;
+      if (activeMode !== ViewMode.HOUR && activeMode !== ViewMode.WEEK) {
+        return [];
       }
-
-      if (currentIndex < 0) return 0;
-
-      // Calculate the position of "now" marker
-      let nowPosition = 0;
-
-      switch (mode) {
-        case ViewMode.MINUTE: {
-          const minuteOfHour = today.getMinutes();
-          const secondOfMinute = today.getSeconds();
-          const minutePosition = (minuteOfHour + secondOfMinute / 60) / 60;
-          nowPosition = currentIndex * unitWidth + unitWidth * minutePosition;
-          break;
-        }
-        case ViewMode.HOUR: {
-          const minuteOfCurrentHour = today.getMinutes();
-          const hourPosition = minuteOfCurrentHour / 60;
-          nowPosition = currentIndex * unitWidth + unitWidth * hourPosition;
-          break;
-        }
-        case ViewMode.DAY:
-          nowPosition = currentIndex * unitWidth + unitWidth / 2;
-          break;
-        case ViewMode.WEEK: {
-          const dayOfWeek = today.getDay();
-          const normalizedDayOfWeek = (dayOfWeek + 7) % 7;
-          const dayPosition = normalizedDayOfWeek / 6;
-          nowPosition = currentIndex * unitWidth + unitWidth * dayPosition;
-          break;
-        }
-        case ViewMode.MONTH: {
-          const daysInMonth = new Date(
-            today.getFullYear(),
-            today.getMonth() + 1,
-            0,
-          ).getDate();
-          const dayPercentage = (today.getDate() - 1) / daysInMonth;
-          nowPosition = currentIndex * unitWidth + unitWidth * dayPercentage;
-          break;
-        }
-        case ViewMode.QUARTER: {
-          const monthOfQuarter = today.getMonth() % 3;
-          const monthPosition = monthOfQuarter / 3;
-          nowPosition = currentIndex * unitWidth + unitWidth * monthPosition;
-          break;
-        }
-        case ViewMode.YEAR: {
-          const monthOfYear = today.getMonth();
-          const yearMonthPosition = monthOfYear / 12;
-          nowPosition =
-            currentIndex * unitWidth + unitWidth * yearMonthPosition;
-          break;
-        }
-        default:
-          nowPosition = currentIndex * unitWidth + unitWidth / 2;
-      }
-
-      // Center the "now" position in the viewport
-      const containerWidth = container.clientWidth;
-      const scrollPosition = nowPosition - containerWidth / 2;
-
-      // Ensure we don't scroll beyond boundaries
-      const maxScroll = container.scrollWidth - containerWidth;
-      return Math.max(0, Math.min(maxScroll, scrollPosition));
-    };
-
-    // Helper to get time units for a specific view mode (used for scroll calculations)
-    const getTimeUnitsForMode = (mode: ViewMode): Date[] => {
-      switch (mode) {
-        case ViewMode.MINUTE:
-          return getMinutesBetween(
-            derivedStartDate,
-            derivedEndDate,
-            minuteStep,
-          );
-        case ViewMode.HOUR:
-          return getHoursBetween(derivedStartDate, derivedEndDate);
-        case ViewMode.DAY:
-          return getDaysBetween(derivedStartDate, derivedEndDate);
-        case ViewMode.WEEK:
-          return getWeeksBetween(derivedStartDate, derivedEndDate);
-        case ViewMode.MONTH:
-          return getMonthsBetween(derivedStartDate, derivedEndDate);
-        case ViewMode.QUARTER:
-          return getQuartersBetween(derivedStartDate, derivedEndDate);
-        case ViewMode.YEAR:
-          return getYearsBetween(derivedStartDate, derivedEndDate);
-        default:
-          return getMonthsBetween(derivedStartDate, derivedEndDate);
-      }
-    };
-
-    // Smooth scroll to "now" position
-    const scrollToNow = (mode: ViewMode, unitWidth: number) => {
-      if (!scrollContainerRef.current) {
-        return;
-      }
-
-      // Calculate timeUnits for the NEW mode directly (don't rely on state)
-      const newTimeUnits = getTimeUnitsForMode(mode);
-      const targetScroll = calculateScrollToNow(mode, unitWidth, newTimeUnits);
-      const container = scrollContainerRef.current;
-
-      // Use smooth scroll behavior
-      container.style.scrollBehavior = "smooth";
-      container.scrollLeft = targetScroll;
-
-      // Reset scroll behavior after animation completes
-      setTimeout(() => {
-        if (container) {
-          container.style.scrollBehavior = "";
-        }
-      }, 500);
-    };
-
-    const handleViewModeChange = (newMode: ViewMode) => {
-      // Adjust unit width based on view mode
-      let newUnitWidth = 150;
-      switch (newMode) {
-        case ViewMode.MINUTE:
-          newUnitWidth = 60; // Wider for better visibility
-          break;
-        case ViewMode.HOUR:
-          newUnitWidth = 80; // Wider for better visibility
-          break;
-        case ViewMode.DAY:
-          newUnitWidth = 50;
-          break;
-        case ViewMode.WEEK:
-          newUnitWidth = 80;
-          break;
-        case ViewMode.MONTH:
-          newUnitWidth = 150;
-          break;
-        case ViewMode.QUARTER:
-          newUnitWidth = 180;
-          break;
-        case ViewMode.YEAR:
-          newUnitWidth = 200;
-          break;
-        default:
-          newUnitWidth = 150;
-      }
-
-      setActiveViewMode(newMode);
-      setViewUnitWidth(newUnitWidth);
-
-      if (onViewModeChange) {
-        onViewModeChange(newMode);
-      }
-
-      // Scroll to "now" if focus mode is enabled
-      // Use requestAnimationFrame and setTimeout to ensure DOM has fully updated with new view mode
-      if (focusMode) {
-        requestAnimationFrame(() => {
-          setTimeout(() => {
-            scrollToNow(newMode, newUnitWidth);
-          }, 100);
-        });
-      }
-    };
-
-    // Initialize view mode
-    useEffect(() => {
-      handleViewModeChange(viewMode);
-    }, [viewMode]);
-
-    // Scroll to "now" when focus mode is initially enabled
-    useEffect(() => {
-      if (focusMode && scrollContainerRef.current) {
-        // Use a small delay to ensure DOM has updated after initial render
-        const timeoutId = setTimeout(() => {
-          scrollToNow(activeViewMode, viewUnitWidth);
-        }, 300);
-        return () => clearTimeout(timeoutId);
-      }
-    }, [focusMode]);
-
-    // Apply custom animation speed to CSS variables
-    useEffect(() => {
-      if (containerRef.current) {
-        const speedValue = Math.max(0.1, Math.min(1, animationSpeed || 0.25));
-        containerRef.current.style.setProperty(
-          "--rmg-animation-speed",
-          speedValue.toString(),
-        );
-      }
-    }, [animationSpeed, containerRef.current]);
-
-    // Sticky headers: translate timeline headers and task-list header on vertical scroll
-    useEffect(() => {
-      const scrollContainer = scrollContainerRef.current;
-      if (!scrollContainer) return;
-
-      const handleScroll = () => {
-        const scrollTop = scrollContainer.scrollTop;
-
-        // Translate timeline headers
-        const higherHeaders = scrollContainer.querySelectorAll<HTMLElement>(
-          ".rmg-timeline-header-higher",
-        );
-        const mainHeaders = scrollContainer.querySelectorAll<HTMLElement>(
-          ".rmg-timeline-header",
-        );
-        const taskListHeader = scrollContainer.querySelector<HTMLElement>(
-          ".rmg-task-list-header",
-        );
-        const todayMarkerLabel = scrollContainer.querySelector<HTMLElement>(
-          ".rmg-today-marker-label",
-        );
-
-        higherHeaders.forEach((el) => {
-          el.style.transform = `translateY(${scrollTop}px)`;
-        });
-
-        const higherHeaderHeight =
-          higherHeaders.length > 0 ? higherHeaders[0].offsetHeight : 0;
-
-        mainHeaders.forEach((el) => {
-          el.style.transform = `translateY(${scrollTop}px)`;
-        });
-
-        if (taskListHeader) {
-          taskListHeader.style.transform = `translateY(${scrollTop}px)`;
-        }
-
-        // Make today marker label sticky (stays at top)
-        if (todayMarkerLabel) {
-          todayMarkerLabel.style.transform = `translate(-50%, ${scrollTop}px)`;
-        }
-      };
-
-      scrollContainer.addEventListener("scroll", handleScroll, {
-        passive: true,
+      const first = units[0];
+      const last = units[units.length - 1];
+      if (!first) return [];
+      const days = createTimeScale({
+        viewMode: ViewMode.DAY,
+        start: first.start,
+        end: last.end,
+        unitWidth: 1,
       });
-      return () => scrollContainer.removeEventListener("scroll", handleScroll);
-    }, [scrollContainerRef.current]);
-
-    // Infinite scroll: proactively extend the timeline BEFORE the user hits the
-    // edge, so new area is already rendered and scrolling never stalls.
-    useEffect(() => {
-      const container = scrollContainerRef.current;
-      if (!container || !infiniteScroll || !onTimelineExtend) return;
-
-      let rafId = 0;
-
-      const checkExtend = () => {
-        rafId = 0;
-        if (isExtendingRef.current) return;
-
-        const maxScroll = container.scrollWidth - container.clientWidth;
-        if (maxScroll <= 0) return;
-
-        // Start generating once the viewport gets within ~0.75 screens of an
-        // edge. Generous enough that the new units exist before they're needed.
-        const threshold = Math.max(200, container.clientWidth * 0.75);
-
-        if (container.scrollLeft >= maxScroll - threshold) {
-          isExtendingRef.current = true;
-          handleTimelineExtension("right");
-        } else if (container.scrollLeft <= threshold) {
-          isExtendingRef.current = true;
-          pendingLeftExtendRef.current = {
-            prevScrollWidth: container.scrollWidth,
-            prevScrollLeft: container.scrollLeft,
-          };
-          handleTimelineExtension("left");
-        }
-
-        // Safety: if the parent ignores/clamps the extension (no size change),
-        // release the guard so future scrolls can retry.
-        if (isExtendingRef.current) {
-          window.setTimeout(() => {
-            isExtendingRef.current = false;
-            pendingLeftExtendRef.current = null;
-          }, 500);
-        }
-      };
-
-      const onScroll = () => {
-        if (rafId) return;
-        rafId = requestAnimationFrame(checkExtend);
-      };
-
-      container.addEventListener("scroll", onScroll, { passive: true });
-      return () => {
-        container.removeEventListener("scroll", onScroll);
-        if (rafId) cancelAnimationFrame(rafId);
-      };
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [infiniteScroll, onTimelineExtend]);
-
-    // After a left extension the timeline grows on the left, shifting every
-    // task right. Compensate the scroll position so the viewport stays put and
-    // tasks don't visibly jump. Runs synchronously before paint.
-    useLayoutEffect(() => {
-      const container = scrollContainerRef.current;
-      if (!container) return;
-
-      if (pendingLeftExtendRef.current) {
-        const { prevScrollWidth, prevScrollLeft } =
-          pendingLeftExtendRef.current;
-        const delta = container.scrollWidth - prevScrollWidth;
-        if (delta !== 0) {
-          container.scrollLeft = prevScrollLeft + delta;
-        }
-        pendingLeftExtendRef.current = null;
-      }
-
-      // The new units have rendered — allow the next extension.
-      isExtendingRef.current = false;
-    }, [totalUnits]);
-
-    // Resolve the effective extra dependency links to pass to DependencyLinks.
-    // "auto" chains each group's tasks chronologically (by startDate).
-    // An explicit array is passed through as-is.
-    const resolvedExtraLinks: DependencyLink[] = (() => {
-      if (!dependencyLinks) return [];
-      if (dependencyLinks === "auto") {
-        const links: DependencyLink[] = [];
-        tasks.forEach((group) => {
-          if (!group || !Array.isArray(group.tasks) || group.tasks.length < 2)
-            return;
-          const sorted = [...group.tasks].sort(
-            (a, b) =>
-              new Date(a.startDate).getTime() - new Date(b.startDate).getTime(),
-          );
-          for (let i = 0; i < sorted.length - 1; i++) {
-            links.push({ from: sorted[i].id, to: sorted[i + 1].id });
-          }
+      return days
+        .unitsBetween(0, days.width)
+        .filter((day) => isWeekend(day.start))
+        .map((day) => {
+          const x = scale.dateToX(day.start);
+          return { x, width: scale.dateToX(day.end) - x };
         });
-        return links;
-      }
-      return dependencyLinks;
-    })();
+    }, [highlightWeekends, activeMode, units, scale]);
 
-    const style: React.CSSProperties = {
-      fontSize: fontSize || "inherit",
+    // ---- View mode and zoom -----------------------------------------------
+
+    const availableModes = (
+      Array.isArray(viewModes) ? viewModes : STANDARD_VIEW_MODES
+    ) as ViewMode[];
+    const showSelector = viewModes !== false && availableModes.length > 0;
+
+    const changeViewMode = (mode: ViewMode) => {
+      if (mode === activeMode) return;
+      setHover(null);
+      setZoom(1);
+      setActiveMode(mode);
+      onViewModeChange?.(mode);
     };
 
-    // Apply dark mode class if enabled
-    const themeClass = darkMode ? "rmg-dark" : "";
-
-    // Merge custom styles with component class names
-    const getComponentClassName = (component: string, defaultClass: string) => {
-      return `${defaultClass} ${styles[component as keyof typeof styles] || ""}`;
+    const zoomTo = (next: number, anchor?: number) => {
+      const smallest = MIN_UNIT_WIDTH / defaultUnitWidth;
+      const largest = MAX_UNIT_WIDTH / defaultUnitWidth;
+      timeline.setZoomAnchor(anchor ?? timeline.getViewportWidth() / 2);
+      setZoom(Math.min(largest, Math.max(smallest, next)));
     };
 
-    // Determine if we should show the view mode selector
-    const shouldShowViewModeSelector = getAvailableViewModes() !== false;
-
-    // Custom render function for the header
-    const renderHeaderContent = () => {
-      if (renderHeader) {
-        return renderHeader({
-          title,
-          darkMode,
-          viewMode: activeViewMode,
-          onViewModeChange: handleViewModeChange,
-          showViewModeSelector: shouldShowViewModeSelector,
-        });
+    const zoomToFit = () => {
+      const width = timeline.getViewportWidth();
+      const range = getTaskRange(groups, endDateMode);
+      if (!range || width <= 0) return;
+      // The finest view whose columns stay readable.
+      const candidates = (showSelector ? availableModes : [activeMode]).map(
+        (mode) => {
+          const { unitCount } = createTimeScale({
+            viewMode: mode,
+            ...range,
+            unitWidth: 1,
+            minuteStep,
+            weekStartsOn,
+          });
+          return { mode, unitWidth: width / (unitCount + 1) };
+        },
+      );
+      const best =
+        candidates.find(
+          ({ mode, unitWidth }) => unitWidth >= DEFAULT_UNIT_WIDTH[mode] * 0.55,
+        ) ?? candidates[candidates.length - 1];
+      const base = unitWidthProp ?? DEFAULT_UNIT_WIDTH[best.mode];
+      if (best.mode !== activeMode) {
+        setActiveMode(best.mode);
+        onViewModeChange?.(best.mode);
       }
-
-      return (
-        <div className="rmg-header">
-          <div className="rmg-header-content">
-            <h1 className={getComponentClassName("title", "rmg-title")}>
-              {title}
-            </h1>
-
-            {shouldShowViewModeSelector && (
-              <div className="rmg-view-mode-wrapper">
-                {renderViewModeSelector ? (
-                  renderViewModeSelector({
-                    activeMode: activeViewMode,
-                    onChange: handleViewModeChange,
-                    darkMode,
-                    availableModes: getAvailableViewModes() as ViewMode[],
-                  })
-                ) : (
-                  <ViewModeSelector
-                    activeMode={activeViewMode}
-                    onChange={handleViewModeChange}
-                    darkMode={darkMode}
-                    availableModes={getAvailableViewModes() as ViewMode[]}
-                  />
-                )}
-              </div>
-            )}
-          </div>
-        </div>
+      setZoom(Math.min(MAX_UNIT_WIDTH, best.unitWidth) / base);
+      const middle = (range.start.getTime() + range.end.getTime()) / 2;
+      // After the new scale has been rendered.
+      window.setTimeout(
+        () => latestRef.current.scrollToDate(new Date(middle), false),
+        0,
       );
     };
 
-    // Custom render function for the timeline header
-    const renderTimelineHeaderContent = () => {
-      if (renderTimelineHeader) {
-        return renderTimelineHeader({
-          timeUnits,
-          currentUnitIndex: currentUnitIndex,
-          viewMode: activeViewMode,
-          locale,
-          unitWidth: viewUnitWidth,
+    const latestRef = useLatest({
+      zoom,
+      zoomTo,
+      zoomToFit,
+      layouts,
+      isDark,
+      scrollToDate: timeline.scrollToDate,
+      now,
+    });
+
+    useEffect(() => {
+      const element = scrollRef.current;
+      if (!element || !allowZoom) return;
+      const onWheel = (event: WheelEvent) => {
+        if (!event.ctrlKey && !event.metaKey) return;
+        event.preventDefault();
+        const rect = element.getBoundingClientRect();
+        const list = getListInsets(element, listRef.current).left;
+        const factor = Math.exp(-event.deltaY * 0.0025);
+        latestRef.current.zoomTo(
+          latestRef.current.zoom * factor,
+          Math.max(0, event.clientX - rect.left - list),
+        );
+      };
+      // React registers wheel listeners as passive, which cannot stop the page zoom.
+      element.addEventListener("wheel", onWheel, { passive: false });
+      return () => element.removeEventListener("wheel", onWheel);
+    }, [allowZoom, latestRef]);
+
+    // ---- Imperative API ---------------------------------------------------
+
+    useImperativeHandle(ref, (): GanttChartRef => {
+      /** Renders every column and task for the duration of an export. */
+      const withFullChart = async <T,>(
+        run: (element: HTMLElement) => Promise<T>,
+        fallback: T,
+      ): Promise<T> => {
+        const element = rootRef.current;
+        if (!element) return fallback;
+        flushSync(() => setIsExporting(true));
+        try {
+          return await run(element);
+        } finally {
+          setIsExporting(false);
+        }
+      };
+      const withBackground = <T extends { backgroundColor?: string }>(
+        options?: T,
+      ) => ({
+        ...options,
+        backgroundColor:
+          options?.backgroundColor ??
+          (latestRef.current.isDark ? "#1f2937" : "#ffffff"),
+      });
+
+      return {
+        exportChart: (options) =>
+          withFullChart(
+            (element) => ExportService.export(element, withBackground(options)),
+            { success: false, error: "Container element not available" },
+          ),
+        getDataUrl: (format, options) =>
+          withFullChart<string | null>(
+            (element) =>
+              ExportService.getDataUrl(
+                element,
+                format,
+                withBackground(options),
+              ),
+            null,
+          ),
+        getBlob: (format, options) =>
+          withFullChart<Blob | null>(
+            (element) =>
+              ExportService.getBlob(element, format, withBackground(options)),
+            null,
+          ),
+        copyToClipboard: (options) =>
+          withFullChart(
+            (element) =>
+              ExportService.copyToClipboard(element, withBackground(options)),
+            false,
+          ),
+        getContainerElement: () => rootRef.current,
+        scrollToDate: (date) => {
+          const target = toDate(date);
+          if (target) latestRef.current.scrollToDate(target);
+        },
+        scrollToToday: () =>
+          latestRef.current.scrollToDate(latestRef.current.now),
+        scrollToTask: (taskId) => {
+          let top = 0;
+          for (const group of latestRef.current.layouts) {
+            const box = group.boxes.find(({ task }) => task.id === taskId);
+            if (box) {
+              const { startDate: from, endDate: to } = box.task;
+              const middle = (from.getTime() + to.getTime()) / 2;
+              latestRef.current.scrollToDate(new Date(middle));
+              const element = scrollRef.current;
+              if (element) {
+                element.scrollTop = Math.max(
+                  0,
+                  top + box.top - element.clientHeight / 2,
+                );
+              }
+              return;
+            }
+            top += group.height;
+          }
+        },
+        zoomIn: () => latestRef.current.zoomTo(latestRef.current.zoom * 1.25),
+        zoomOut: () => latestRef.current.zoomTo(latestRef.current.zoom / 1.25),
+        resetZoom: () => latestRef.current.zoomTo(1),
+        zoomToFit: () => latestRef.current.zoomToFit(),
+        getVisibleRange: timeline.getVisibleRange,
+      };
+    }, [latestRef, timeline.getVisibleRange]);
+
+    // ---- Interaction ------------------------------------------------------
+
+    const selectTask = (task: Task, additive: boolean) => {
+      const isSelected = !selected.has(task.id);
+      const next = new Set(additive ? selected : []);
+      if (isSelected) next.add(task.id);
+      else next.delete(task.id);
+      setSelected(next);
+
+      groups.forEach((group) =>
+        group.tasks.forEach((other) => {
+          if (other.id !== task.id && selected.has(other.id) && !additive) {
+            onTaskSelect?.(other, false);
+          }
+        }),
+      );
+      onTaskSelect?.(task, isSelected);
+    };
+
+    const activateTask = (task: Task, group: TaskGroup, additive: boolean) => {
+      onTaskClick?.(task, group);
+      selectTask(task, additive);
+    };
+
+    const nudge = (
+      task: Task,
+      group: TaskGroup,
+      event: React.KeyboardEvent,
+    ) => {
+      const type = event.shiftKey ? "resize-right" : "move";
+      const allowed = event.shiftKey ? allowTaskResize : allowTaskMove;
+      if (!editMode || !allowed || task.locked) return;
+      if (event.shiftKey && task.milestone) return;
+      const step = event.key === "ArrowRight" ? 1 : -1;
+      const next = shiftTaskBySteps(task, type, step, snap, endDateMode);
+      if (next === task) return;
+      event.preventDefault();
+      commit({
+        task: next,
+        from: group.id,
+        together: {
+          ids: selected.has(task.id) ? selected : [],
+          steps: type === "move" ? step : 0,
+          snap,
+        },
+      });
+    };
+
+    const deleteTask = (task: Task, group: TaskGroup) => {
+      if (!onTaskDelete || !editMode || task.locked) return;
+      const next = groups.map((other) =>
+        other.id === group.id
+          ? { ...other, tasks: other.tasks.filter(({ id }) => id !== task.id) }
+          : other,
+      );
+      setGroups(next);
+      setHover(null);
+      setAnnouncement(`${task.name} deleted`);
+      onTaskDelete(task, group);
+      onTasksChange?.(next);
+    };
+
+    const focusNeighbour = (event: React.KeyboardEvent, offset: number) => {
+      const bars = [
+        ...(gridRef.current?.querySelectorAll<HTMLElement>("[data-task-id]") ??
+          []),
+      ];
+      const index = bars.indexOf(event.currentTarget as HTMLElement);
+      const next = bars[index + offset];
+      if (!next) return;
+      event.preventDefault();
+      next.focus();
+    };
+
+    const handleKeyDown = (
+      event: React.KeyboardEvent,
+      task: Task,
+      group: TaskGroup,
+    ) => {
+      switch (event.key) {
+        case "Enter":
+        case " ":
+          event.preventDefault();
+          activateTask(task, group, event.ctrlKey || event.metaKey);
+          break;
+        case "ArrowLeft":
+        case "ArrowRight":
+          nudge(task, group, event);
+          break;
+        case "ArrowDown":
+          focusNeighbour(event, 1);
+          break;
+        case "ArrowUp":
+          focusNeighbour(event, -1);
+          break;
+        case "Delete":
+        case "Backspace":
+          deleteTask(task, group);
+          break;
+        case "Escape":
+          setHover(null);
+          setSelected(new Set());
+          break;
+      }
+    };
+
+    const handleHover = (
+      event: React.SyntheticEvent | null,
+      task: Task | null,
+    ) => {
+      const root = rootRef.current;
+      if (!event || !task || !root) {
+        setHover(null);
+        return;
+      }
+      const bar = event.currentTarget.getBoundingClientRect();
+      const origin = root.getBoundingClientRect();
+      const pointer =
+        event.type === "focus"
+          ? bar.left + Math.min(bar.width / 2, 120)
+          : (event as React.MouseEvent).clientX;
+      setHover({
+        taskId: task.id,
+        x: pointer - origin.left,
+        y: bar.top - origin.top,
+      });
+    };
+
+    // The row callbacks above change on every render. Stable wrappers keep the
+    // rows that are not affected by a drag from rendering again.
+    const handlersRef = useLatest({
+      activateTask,
+      handleKeyDown,
+      handleHover,
+      onTaskDoubleClick,
+      wasDragged: drag.wasDragged,
+    });
+    const [rowHandlers] = useState(() => ({
+      onHover: (event: React.SyntheticEvent | null, task: Task | null) =>
+        handlersRef.current.handleHover(event, task),
+      onClick: (event: React.MouseEvent, task: Task, group: TaskGroup) => {
+        if (handlersRef.current.wasDragged()) return;
+        handlersRef.current.activateTask(
+          task,
+          group,
+          event.ctrlKey || event.metaKey,
+        );
+      },
+      onDoubleClick: (_event: React.MouseEvent, task: Task) =>
+        handlersRef.current.onTaskDoubleClick?.(task),
+      onKeyDown: (event: React.KeyboardEvent, task: Task, group: TaskGroup) =>
+        handlersRef.current.handleKeyDown(event, task, group),
+    }));
+
+    const toggleGroup = (group: TaskGroup) => {
+      const next = collapsedGroups.includes(group.id)
+        ? collapsedGroups.filter((id) => id !== group.id)
+        : [...collapsedGroups, group.id];
+      setOwnCollapsed(next);
+      onCollapsedGroupsChange?.(next);
+    };
+
+    // ---- Tooltip ----------------------------------------------------------
+
+    const [tooltipBox, setTooltipBox] = useState({ left: 0, top: 0 });
+    const tooltipTask =
+      preview?.task ?? (hover && findTask(hover.taskId)?.task) ?? null;
+    useIsomorphicLayoutEffect(() => {
+      const root = rootRef.current;
+      if (!root || !tooltipTask) return;
+      const origin = root.getBoundingClientRect();
+      const x = preview ? preview.pointer.clientX - origin.left : hover!.x;
+      const y = preview ? preview.pointer.clientY - origin.top - 16 : hover!.y;
+      const element = root.querySelector<HTMLElement>(":scope > .rmg-tooltip");
+      const width = element?.offsetWidth ?? 0;
+      const height = element?.offsetHeight ?? 0;
+      const above = origin.top + y - height - 8;
+      const left = Math.max(
+        8,
+        Math.min(origin.width - width - 8, x - width / 2),
+      );
+      const top = above > 8 ? y - height - 8 : y + (preview ? 44 : 40);
+      setTooltipBox((old) =>
+        old.left === left && old.top === top ? old : { left, top },
+      );
+    }, [preview, hover, tooltipTask]);
+
+    // ---- Render -----------------------------------------------------------
+
+    const bandsShown = showTimelineHeader && hasBands(activeMode);
+    const columnsWidth = columns.reduce((sum, { width }) => sum + width, 0);
+    const listWidth =
+      taskListWidth ??
+      (columnsWidth > 0 ? (isTree ? 210 : 160) + columnsWidth : undefined);
+    const rootStyle = {
+      fontSize,
+      "--gantt-unit-width": `${scale.unitWidth}px`,
+      "--rmg-row-height": `${rowHeight}px`,
+      "--rmg-header-rows": bandsShown ? 2 : 1,
+      ...(listWidth === undefined
+        ? null
+        : { "--rmg-task-list-width": px(listWidth) }),
+      "--rmg-animation-speed": Math.max(0, Math.min(1, animationSpeed)),
+      ...(typeof theme === "object" ? themeToCssVariables(theme) : null),
+    } as React.CSSProperties;
+
+    const renderChartHeader = () => {
+      if (renderHeader) {
+        return renderHeader({
+          title,
+          darkMode: isDark,
+          viewMode: activeMode,
+          onViewModeChange: changeViewMode,
+          showViewModeSelector: showSelector,
         });
       }
-
+      if (!toolbar || toolbar.length === 0) return null;
+      if (toolbar === DEFAULT_TOOLBAR && !title && !showSelector) return null;
+      const selector = {
+        activeMode,
+        onChange: changeViewMode,
+        darkMode: isDark,
+        availableModes,
+      };
+      const page = (direction: -1 | 1) => {
+        const range = timeline.getVisibleRange();
+        if (!range) return;
+        const span = range.end.getTime() - range.start.getTime();
+        const middle = range.start.getTime() + span / 2;
+        timeline.scrollToDate(new Date(middle + direction * span * 0.75));
+      };
       return (
-        <Timeline
-          months={timeUnits}
-          currentMonthIndex={currentUnitIndex}
-          locale={locale}
-          className={getComponentClassName("timeline", "rmg-timeline")}
-          viewMode={activeViewMode}
-          unitWidth={viewUnitWidth}
-          showTimelineHeader={showTimelineHeader}
+        <Toolbar
+          items={toolbar}
+          title={title}
+          className={styles.header}
+          titleClassName={styles.title}
+          todayLabel={todayLabel ?? "Today"}
+          viewModes={
+            !showSelector ? null : renderViewModeSelector ? (
+              renderViewModeSelector(selector)
+            ) : (
+              <ViewModeSelector {...selector} />
+            )
+          }
+          onToday={() => timeline.scrollToDate(now)}
+          onPage={page}
+          onZoom={(factor) => zoomTo(zoom * factor)}
+          onFit={zoomToFit}
         />
       );
     };
 
+    const canLink = editMode && showDependencyLinks && allowDependencyEdit;
+
+    const renderLinkPreview = () => {
+      if (!linkPreview) return null;
+      let top = 0;
+      for (const { boxes, height } of layouts) {
+        const box = boxes.find(({ task }) => task.id === linkPreview.from);
+        if (box) {
+          const isEnd = linkPreview.fromSide === "end";
+          const points = routeLink(
+            {
+              x: isEnd ? box.x + box.width : box.x,
+              y: top + box.top + box.height / 2,
+              side: linkPreview.fromSide,
+            },
+            {
+              x: linkPreview.x,
+              y: linkPreview.y,
+              side: linkPreview.link?.type[1] === "F" ? "end" : "start",
+            },
+            rowHeight,
+          );
+          const isInvalid = linkPreview.link && !linkPreview.isAllowed;
+          return (
+            <svg className="rmg-dependency-links rmg-link-preview" aria-hidden>
+              <polyline
+                points={points.join(" ")}
+                className={isInvalid ? "rmg-link-invalid" : undefined}
+              />
+              <circle cx={linkPreview.x} cy={linkPreview.y} r="4" />
+            </svg>
+          );
+        }
+        top += height;
+      }
+      return null;
+    };
+
+    const renderMarkers = () =>
+      markers?.map((marker, index) => {
+        const from = toDate(marker.date);
+        if (!from) return null;
+        const to = marker.endDate ? toDate(marker.endDate) : null;
+        const x = scale.dateToX(from);
+        const style = marker.color
+          ? ({ "--rmg-marker-color": marker.color } as React.CSSProperties)
+          : undefined;
+        return to ? (
+          <div
+            key={marker.id ?? index}
+            className="rmg-marker-range"
+            style={{
+              ...style,
+              left: `${x}px`,
+              width: `${scale.dateToX(to) - x}px`,
+            }}
+          >
+            {marker.label && (
+              <span className="rmg-marker-range-label">{marker.label}</span>
+            )}
+          </div>
+        ) : (
+          <MarkerLine
+            key={marker.id ?? index}
+            x={x}
+            label={marker.label}
+            className="rmg-today-marker rmg-marker"
+            style={style}
+          />
+        );
+      });
+
     return (
       <div
-        ref={containerRef}
-        className={`rmg-gantt-chart ${themeClass} ${getComponentClassName("container", "")}`}
-        style={
-          {
-            ...style,
-            "--gantt-unit-width": `${viewUnitWidth}px`,
-          } as React.CSSProperties
-        }
+        ref={rootRef}
+        className={classNames(
+          "rmg-gantt-chart",
+          isDark && "rmg-dark",
+          (preview || linkPreview) && "rmg-is-dragging",
+          linkPreview && "rmg-is-linking",
+          isExporting && "rmg-exporting",
+          prefersReducedMotion() && "rmg-reduced-motion",
+          styles.container,
+        )}
+        style={rootStyle}
         data-testid="gantt-chart"
         data-rmg-component="gantt-chart"
-        data-view-mode={activeViewMode}
+        data-rmg-theme={typeof theme === "string" ? theme : "custom"}
+        data-view-mode={activeMode}
+        data-layout={layout}
+        data-task-list={taskListPosition}
+        data-timeline-header={timelineHeaderPosition}
+        data-toolbar={toolbarPosition}
+        data-task-labels={taskLabels}
       >
-        {renderHeaderContent()}
+        {toolbarPosition === "top" && renderChartHeader()}
 
         <div
-          ref={scrollContainerRef}
-          className={`rmg-container ${isAutoScrolling ? "rmg-auto-scrolling" : ""}`}
+          ref={scrollRef}
+          className={classNames(
+            "rmg-container",
+            isAutoScrolling && "rmg-auto-scrolling",
+          )}
           data-rmg-component="container"
           style={
-            maxHeight
-              ? {
-                  maxHeight:
-                    typeof maxHeight === "number"
-                      ? `${maxHeight}px`
-                      : maxHeight,
-                }
-              : undefined
+            maxHeight === undefined ? undefined : { maxHeight: px(maxHeight) }
           }
         >
-          {renderTaskList ? (
-            renderTaskList({
-              tasks,
-              headerLabel,
-              onGroupClick,
-              viewMode: activeViewMode,
-            })
+          {!hasList ? null : renderTaskList ? (
+            <div
+              ref={listRef}
+              className="rmg-task-list-custom"
+              data-side={taskListPosition}
+            >
+              {renderTaskList({
+                tasks: shownGroups,
+                headerLabel,
+                onGroupClick,
+                viewMode: activeMode,
+              })}
+            </div>
           ) : (
             <TaskList
-              tasks={tasks}
+              listRef={listRef}
+              tasks={shownGroups}
+              layouts={layouts}
+              layout={layout}
+              rowHeight={rowHeight}
               headerLabel={headerLabel}
               onGroupClick={onGroupClick}
-              className={getComponentClassName("taskList", "rmg-task-list")}
-              viewMode={activeViewMode}
-              stackTasks={stackTasks}
+              onTaskClick={(task) =>
+                timeline.scrollToDate(
+                  new Date(
+                    (task.startDate.getTime() + task.endDate.getTime()) / 2,
+                  ),
+                )
+              }
+              collapsedGroups={collapsedGroups}
+              onToggleGroup={toggleGroup}
+              className={styles.taskList}
+              viewMode={activeMode}
               showTimelineHeader={showTimelineHeader}
+              hasBands={bandsShown}
+              isVisible={rowIsVisible}
+              columns={columns}
+              side={taskListPosition}
             />
           )}
 
@@ -1213,100 +1125,182 @@ const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
           >
             <div
               className="rmg-timeline-content"
+              style={{ width: `${scale.width}px` }}
               data-rmg-component="timeline-content"
             >
-              {renderTimelineHeaderContent()}
+              {timelineHeaderPosition ===
+              "hidden" ? null : renderTimelineHeader ? (
+                renderTimelineHeader({
+                  timeUnits: scale
+                    .unitsBetween(0, scale.width)
+                    .map((unit) => unit.start),
+                  currentUnitIndex: todayIndex,
+                  viewMode: activeMode,
+                  locale: locale ?? "default",
+                  unitWidth: scale.unitWidth,
+                })
+              ) : (
+                <TimelineHeader
+                  units={units}
+                  width={scale.width}
+                  unitWidth={scale.unitWidth}
+                  viewMode={activeMode}
+                  currentIndex={todayIndex}
+                  locale={dateLocale}
+                  showBands={bandsShown}
+                  className={styles.timeline}
+                />
+              )}
 
               <div
+                ref={gridRef}
                 className="rmg-timeline-grid"
                 data-rmg-component="timeline-grid"
-                data-view-mode={activeViewMode}
+                data-view-mode={activeMode}
               >
-                {showCurrentDateMarker && currentUnitIndex >= 0 && (
-                  <TodayMarker
-                    currentMonthIndex={currentUnitIndex}
-                    // Calculate height based on actual row heights including collisions
-                    height={tasks.reduce((total, group) => {
-                      if (!group || !Array.isArray(group.tasks))
-                        return total + 60;
-                      const taskRows = CollisionService.detectOverlaps(
-                        group.tasks,
-                        activeViewMode,
-                        stackTasks,
-                      );
-                      return total + Math.max(60, taskRows.length * 40 + 20);
-                    }, 0)}
-                    label={todayLabel}
-                    dayOfMonth={currentDate.getDate()}
-                    className={getComponentClassName(
-                      "todayMarker",
-                      "rmg-today-marker",
-                    )}
-                    viewMode={activeViewMode}
-                    unitWidth={viewUnitWidth}
+                {weekends.map(({ x, width }) => (
+                  <div
+                    key={x}
+                    className="rmg-weekend"
+                    style={{ left: `${x}px`, width: `${width}px` }}
                   />
-                )}
+                ))}
+                {renderMarkers()}
 
-                {tasks.map((group) => {
-                  if (!group || !group.id) return null;
-
+                {layouts.map((groupLayout, index) => {
+                  const { group } = groupLayout;
+                  const isDrawing = draw?.groupId === group.id;
+                  let drawn = null;
+                  if (draw && isDrawing) {
+                    const range = getTaskRange(
+                      [{ ...group, tasks: [{ id: "", name: "", ...draw }] }],
+                      endDateMode,
+                    )!;
+                    const x = scale.dateToX(range.start);
+                    drawn = { x, width: scale.dateToX(range.end) - x };
+                  }
+                  if (rowIsVisible && !rowIsVisible(index)) {
+                    return (
+                      <div
+                        key={group.id}
+                        className="rmg-task-row"
+                        style={{ height: `${groupLayout.height}px` }}
+                        data-drop-group={group.id}
+                      />
+                    );
+                  }
                   return (
-                    <TaskRow
-                      key={`task-row-${group.id}-${forceRender}`}
-                      taskGroup={group}
-                      startDate={derivedStartDate}
-                      endDate={derivedEndDate}
-                      totalMonths={totalUnits}
-                      monthWidth={viewUnitWidth}
+                    <GanttRow
+                      key={group.id}
+                      layout={groupLayout}
+                      preview={preview?.toGroupId === group.id ? preview : null}
+                      draw={drawn}
+                      visible={virtualize ? visible : null}
+                      isTree={isTree}
+                      isDropTarget={
+                        preview !== null &&
+                        preview.toGroupId === group.id &&
+                        preview.toGroupId !== preview.fromGroupId
+                      }
+                      rowHeight={rowHeight}
+                      hoveredTaskId={
+                        hover && group.tasks.some((t) => t.id === hover.taskId)
+                          ? hover.taskId
+                          : null
+                      }
+                      selected={selected}
+                      critical={critical}
                       editMode={editMode}
                       allowProgressEdit={allowProgressEdit}
                       allowTaskResize={allowTaskResize}
                       allowTaskMove={allowTaskMove}
                       showProgress={showProgress}
-                      onTaskUpdate={handleTaskUpdate}
-                      onTaskClick={handleTaskClick}
-                      onTaskSelect={handleTaskSelect}
-                      onAutoScrollChange={handleAutoScrollingChange}
-                      className={getComponentClassName(
-                        "taskRow",
-                        "rmg-task-row",
-                      )}
-                      tooltipClassName={getComponentClassName(
-                        "tooltip",
-                        "rmg-tooltip",
-                      )}
-                      viewMode={activeViewMode}
-                      stackTasks={stackTasks}
-                      scrollContainerRef={scrollContainerRef}
-                      smoothDragging={smoothDragging}
-                      movementThreshold={movementThreshold}
-                      animationSpeed={animationSpeed}
-                      infiniteScroll={infiniteScroll}
-                      onTimelineExtend={handleTimelineExtension}
-                      renderTask={renderTask}
-                      renderTooltip={renderTooltip}
+                      allowLinking={canLink}
+                      linked={linked}
+                      showBaselines={showBaselines}
+                      labels={taskLabels}
+                      showName={isInline}
+                      onGroupClick={isInline ? onGroupClick : undefined}
+                      onToggleGroup={isInline ? toggleGroup : undefined}
+                      instanceId={instanceId}
+                      className={styles.taskRow}
+                      itemClassName={styles.taskItem}
+                      locale={dateLocale}
                       getTaskColor={getTaskColor}
+                      renderTask={renderTask}
+                      onDragStart={drag.startDrag}
+                      onDrawStart={
+                        onTaskCreate && editMode ? drag.startDraw : undefined
+                      }
+                      {...rowHandlers}
                     />
                   );
                 })}
 
+                {layouts.length === 0 && (
+                  <div className="rmg-empty">
+                    <div className="rmg-empty-content">
+                      {emptyState ?? "No tasks yet"}
+                    </div>
+                  </div>
+                )}
+
                 {showDependencyLinks && (
                   <DependencyLinks
-                    key={`dep-links-${forceRender}`}
-                    tasks={tasks}
-                    startDate={derivedStartDate}
-                    endDate={derivedEndDate}
-                    totalUnits={totalUnits}
-                    unitWidth={viewUnitWidth}
-                    viewMode={activeViewMode}
-                    stackTasks={stackTasks}
-                    extraLinks={resolvedExtraLinks}
+                    links={links}
+                    layouts={layouts}
+                    rowHeight={rowHeight}
+                    critical={critical}
+                    activeTaskId={preview?.task.id ?? hover?.taskId ?? null}
+                    instanceId={instanceId}
+                    getName={getName}
+                    onRemove={canLink ? removeLink : undefined}
+                  />
+                )}
+                {renderLinkPreview()}
+
+                {showCurrentDateMarker && todayIndex >= 0 && (
+                  <MarkerLine
+                    x={todayX}
+                    label={todayLabel}
+                    className={classNames(
+                      "rmg-today-marker",
+                      styles.todayMarker,
+                    )}
+                    testId="today-marker"
                   />
                 )}
               </div>
             </div>
           </div>
         </div>
+
+        {toolbarPosition === "bottom" && renderChartHeader()}
+
+        {tooltipTask && (preview || hover) && (
+          <Tooltip
+            task={tooltipTask}
+            position={{ x: tooltipBox.left, y: tooltipBox.top }}
+            dragType={
+              preview && preview.type !== "progress" ? preview.type : null
+            }
+            showProgress={showProgress}
+            className={styles.tooltip}
+            viewMode={activeMode}
+            locale={locale}
+            renderTooltip={renderTooltip}
+          />
+        )}
+
+        {editMode && (
+          <span id={`${instanceId}-help`} className="rmg-sr-only">
+            Arrow left and right move the task. Shift with arrow left and right
+            changes its end.
+          </span>
+        )}
+        <span className="rmg-sr-only" aria-live="polite">
+          {announcement}
+        </span>
       </div>
     );
   },

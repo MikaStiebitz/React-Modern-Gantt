@@ -1,6 +1,13 @@
-import { Task, ViewMode } from "@/types";
+import { ViewMode, type Task } from "../types";
 import { startOfDay, endOfDay, isWithinInterval } from "date-fns";
 
+/**
+ * Pixel and date conversions of version 0.x.
+ *
+ * @deprecated These assume that all months have the same width, so positions
+ * are only approximate. Use `createTimeScale` from `react-modern-gantt/core`,
+ * which the chart itself uses.
+ */
 export class TaskService {
   /**
    * Calculate the new dates for a task based on pixel position
@@ -37,7 +44,7 @@ export class TaskService {
 
       // Special handling for different view modes
       switch (viewMode) {
-        case ViewMode.MINUTE:
+        case ViewMode.MINUTE: {
           // Snap to minute boundaries like day view
           const minutesFromStart = Math.round(left / unitWidth);
           const minuteSpan = Math.max(1, Math.round(width / unitWidth));
@@ -53,8 +60,8 @@ export class TaskService {
           newEndDate.setMinutes(newStartDate.getMinutes() + minuteSpan - 1);
           newEndDate.setSeconds(59, 999);
           break;
-
-        case ViewMode.HOUR:
+        }
+        case ViewMode.HOUR: {
           // Snap to hour boundaries like day view
           const hoursFromStart = Math.round(left / unitWidth);
           const hourSpan = Math.max(1, Math.round(width / unitWidth));
@@ -70,8 +77,8 @@ export class TaskService {
           newEndDate.setHours(newStartDate.getHours() + hourSpan - 1);
           newEndDate.setMinutes(59, 59, 999);
           break;
-
-        case ViewMode.DAY:
+        }
+        case ViewMode.DAY: {
           // Calculate how many units (days) from the start
           const daysFromStart = Math.round(left / unitWidth);
 
@@ -91,11 +98,12 @@ export class TaskService {
           newEndDate.setDate(newStartDate.getDate() + daySpan - 1);
           newEndDate.setHours(23, 59, 59, 999);
           break;
-
-        default:
+        }
+        default: {
           newStartDate = startOfDay(newStartDate);
           newEndDate = endOfDay(newEndDate);
           break;
+        }
       }
 
       // Ensure dates don't extend beyond the timeline boundaries

@@ -1,17 +1,15 @@
-/**
- * React Modern Gantt - Optimierte CSS
- * Modernes, anpassbares Styling für Gantt-Diagramme
+/*
+ * React Modern Gantt
+ *
+ * Every colour and size is a custom property. Override them on :root, on any
+ * parent, or with the `theme` prop. All selectors are scoped to rmg- classes.
  */
 
-/* ======================================================
-   1. Basis-Variablen (Light Mode)
-   ====================================================== */
+/* ---- Tokens ------------------------------------------------------------- */
+
 :root {
-  /* Basis-Farben */
   --rmg-white: #ffffff;
   --rmg-black: #000000;
-
-  /* Grautöne */
   --rmg-gray-50: #f9fafb;
   --rmg-gray-100: #f3f4f6;
   --rmg-gray-200: #e5e7eb;
@@ -22,8 +20,6 @@
   --rmg-gray-700: #374151;
   --rmg-gray-800: #1f2937;
   --rmg-gray-900: #111827;
-
-  /* Farbpalette */
   --rmg-blue-50: #eff6ff;
   --rmg-blue-100: #dbeafe;
   --rmg-blue-500: #3b82f6;
@@ -33,612 +29,1311 @@
   --rmg-indigo-500: #6366f1;
   --rmg-indigo-600: #4f46e5;
 
-  /* Komponenten (Light Mode) */
   --rmg-bg-color: var(--rmg-white);
+  --rmg-surface-color: var(--rmg-bg-color);
   --rmg-text-color: var(--rmg-gray-800);
-  --rmg-border-color: var(--rmg-gray-200);
+  --rmg-muted-text-color: #5b6472;
+  --rmg-border-color: #e6e9ee;
+  --rmg-grid-color: #f0f2f5;
+  --rmg-weekend-color: rgba(15, 23, 42, 0.028);
   --rmg-highlight-color: var(--rmg-blue-50);
-  --rmg-marker-color: var(--rmg-red-500);
-  --rmg-task-color: var(--rmg-blue-500);
+  --rmg-accent-color: var(--rmg-blue-600);
+  --rmg-marker-color: #e11d48;
+  --rmg-task-color: var(--rmg-blue-600);
   --rmg-task-text-color: var(--rmg-white);
+  --rmg-dependency-color: #8b95a5;
+  --rmg-critical-color: #dc2626;
 
-  /* UI-Elemente */
-  --rmg-tooltip-bg: var(--rmg-white);
-  --rmg-tooltip-text: var(--rmg-gray-800);
-  --rmg-tooltip-border: var(--rmg-gray-200);
-  --rmg-resize-handle-bg: rgba(255, 255, 255, 0.3);
-  --rmg-progress-bg: rgba(0, 0, 0, 0.2);
-  --rmg-progress-fill: var(--rmg-white);
+  --rmg-tooltip-bg: var(--rmg-gray-900);
+  --rmg-tooltip-text: var(--rmg-white);
+  --rmg-tooltip-border: transparent;
+  --rmg-resize-handle-bg: rgba(255, 255, 255, 0.55);
+  --rmg-progress-bg: rgba(0, 0, 0, 0.22);
+  --rmg-progress-fill: rgba(255, 255, 255, 0.92);
 
-  /* Schatten */
-  --rmg-shadow-color: rgba(0, 0, 0, 0.1);
-  --rmg-shadow-hover: rgba(0, 0, 0, 0.2);
-  --rmg-shadow-drag: rgba(0, 0, 0, 0.3);
+  --rmg-shadow-color: rgba(15, 23, 42, 0.06);
+  --rmg-shadow-hover: rgba(15, 23, 42, 0.16);
+  --rmg-shadow-drag: rgba(15, 23, 42, 0.28);
 
-  /* Scrollbar */
-  --rmg-scrollbar-track: rgba(229, 231, 235, 0.3);
-  --rmg-scrollbar-thumb: rgba(156, 163, 175, 0.5);
-  --rmg-scrollbar-thumb-hover: rgba(107, 114, 128, 0.7);
-  --rmg-scrollbar-size: 8px;
+  --rmg-scrollbar-track: transparent;
+  --rmg-scrollbar-thumb: rgba(107, 114, 128, 0.4);
+  --rmg-scrollbar-thumb-hover: rgba(107, 114, 128, 0.65);
+  --rmg-scrollbar-size: 10px;
 
-  /* Animationen */
   --rmg-animation-speed: 0.25;
-  --rmg-transition-fast: 150ms ease;
-  --rmg-transition-normal: 250ms ease;
+  --rmg-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Layout */
-  --rmg-row-height: 40px;
-  --rmg-header-height: 40px;
+  --rmg-font-family:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica,
+    Arial, sans-serif;
+  --rmg-header-height: 36px;
   --rmg-task-height: 32px;
-  --rmg-border-radius: 8px;
-  --rmg-task-border-radius: 4px;
+  --rmg-task-list-width: 168px;
+  --rmg-border-radius: 12px;
+  --rmg-task-border-radius: 7px;
 }
 
-/* ======================================================
-   2. Dark Mode Variablen
-   ====================================================== */
 .rmg-dark {
-  --rmg-bg-color: var(--rmg-gray-800);
-  --rmg-text-color: var(--rmg-gray-100);
-  --rmg-border-color: var(--rmg-gray-700);
-  --rmg-highlight-color: var(--rmg-gray-700);
-  --rmg-task-color: var(--rmg-indigo-600);
+  --rmg-bg-color: #14181f;
+  --rmg-surface-color: #14181f;
+  --rmg-text-color: #e7eaf0;
+  --rmg-muted-text-color: #9aa4b4;
+  --rmg-border-color: #2a313c;
+  --rmg-grid-color: #20262f;
+  --rmg-weekend-color: rgba(255, 255, 255, 0.022);
+  --rmg-highlight-color: #1c2737;
+  --rmg-accent-color: #6ea8ff;
+  --rmg-marker-color: #f87171;
+  --rmg-dependency-color: #6b7789;
+  --rmg-critical-color: #fb7185;
 
-  --rmg-tooltip-bg: var(--rmg-gray-800);
-  --rmg-tooltip-text: var(--rmg-gray-100);
-  --rmg-tooltip-border: var(--rmg-gray-700);
-  --rmg-resize-handle-bg: rgba(255, 255, 255, 0.4);
-  --rmg-progress-bg: rgba(255, 255, 255, 0.3);
-  --rmg-progress-fill: var(--rmg-gray-200);
+  --rmg-tooltip-bg: #2a313c;
+  --rmg-tooltip-text: #f3f5f9;
+  --rmg-tooltip-border: #3a4351;
 
   --rmg-shadow-color: rgba(0, 0, 0, 0.3);
-  --rmg-shadow-hover: rgba(0, 0, 0, 0.4);
-  --rmg-shadow-drag: rgba(0, 0, 0, 0.5);
-
-  --rmg-scrollbar-track: rgba(55, 65, 81, 0.3);
-  --rmg-scrollbar-thumb: rgba(75, 85, 99, 0.5);
-  --rmg-scrollbar-thumb-hover: rgba(107, 114, 128, 0.7);
+  --rmg-shadow-hover: rgba(0, 0, 0, 0.45);
+  --rmg-shadow-drag: rgba(0, 0, 0, 0.6);
 }
 
-/* ======================================================
-   3. Hauptcontainer
-   ====================================================== */
+/* ---- Frame -------------------------------------------------------------- */
+
 .rmg-gantt-chart {
+  --rmg-duration: calc(var(--rmg-animation-speed) * 640ms);
+  --rmg-tint-base: #000000;
+
+  position: relative;
+  isolation: isolate;
+  /* Narrow layouts follow the width of the chart, not of the screen. */
+  container: rmg-chart / inline-size;
+  contain-intrinsic-inline-size: 320px;
+  box-sizing: border-box;
   width: 100%;
+  min-width: 0;
   border: 1px solid var(--rmg-border-color);
   border-radius: var(--rmg-border-radius);
-  background-color: var(--rmg-bg-color);
+  background: var(--rmg-bg-color);
   color: var(--rmg-text-color);
-  box-shadow:
-    0 1px 3px 0 var(--rmg-shadow-color),
-    0 1px 2px 0 var(--rmg-shadow-color);
-  overflow: hidden;
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
-    sans-serif;
+  box-shadow: 0 1px 2px var(--rmg-shadow-color);
+  font-family: var(--rmg-font-family);
   font-size: 14px;
   line-height: 1.5;
+  text-align: left;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-.rmg-container {
-  display: flex;
-  position: relative;
-  overflow: auto;
+.rmg-gantt-chart.rmg-dark {
+  --rmg-tint-base: #ffffff;
+  color-scheme: dark;
 }
 
-/* ======================================================
-   4. Header und Titel
-   ====================================================== */
+.rmg-gantt-chart *,
+.rmg-gantt-chart *::before,
+.rmg-gantt-chart *::after {
+  box-sizing: border-box;
+}
+
+.rmg-gantt-chart[data-layout="tree"] {
+  --rmg-task-list-width: 260px;
+}
+
+/* Scrolls in both directions. List and header stay in place with sticky. */
+.rmg-container {
+  /* The list never takes more than its share of a narrow chart. */
+  --rmg-list: min(var(--rmg-task-list-width), 56cqi);
+  --rmg-list-left: var(--rmg-list);
+  --rmg-header-top: calc(var(--rmg-header-height) * var(--rmg-header-rows, 1));
+
+  position: relative;
+  display: flex;
+  overflow: auto;
+  overflow-anchor: none;
+  overscroll-behavior-x: contain;
+  border-radius: 0 0 calc(var(--rmg-border-radius) - 1px)
+    calc(var(--rmg-border-radius) - 1px);
+  scrollbar-width: thin;
+  scrollbar-color: var(--rmg-scrollbar-thumb) var(--rmg-scrollbar-track);
+}
+
+.rmg-container:first-child {
+  border-radius: calc(var(--rmg-border-radius) - 1px);
+}
+
+.rmg-is-dragging,
+.rmg-is-dragging .rmg-container * {
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.rmg-is-linking .rmg-container * {
+  cursor: crosshair;
+}
+
+/* ---- Toolbar ------------------------------------------------------------ */
+
 .rmg-header {
-  padding: 16px 24px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--rmg-border-color);
-  background-color: var(--rmg-bg-color);
+  border-radius: calc(var(--rmg-border-radius) - 1px)
+    calc(var(--rmg-border-radius) - 1px) 0 0;
+  background: var(--rmg-surface-color);
+}
+
+.rmg-gantt-chart[data-toolbar="bottom"] .rmg-header {
+  border-top: 1px solid var(--rmg-border-color);
+  border-bottom: 0;
+  border-radius: 0 0 calc(var(--rmg-border-radius) - 1px)
+    calc(var(--rmg-border-radius) - 1px);
 }
 
 .rmg-header-content {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 8px 10px;
+  min-height: 32px;
 }
 
 .rmg-title {
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: var(--rmg-text-color);
   margin: 0;
+  color: var(--rmg-text-color);
+  font-size: 1.0625em;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.rmg-toolbar-spacer {
+  flex: 1;
+}
+
+.rmg-toolbar-group {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.rmg-toolbar-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--rmg-border-color);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--rmg-text-color);
+  font: inherit;
+  font-size: 0.8125em;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.rmg-toolbar-button:hover {
+  background: var(--rmg-hover-color, rgba(100, 116, 139, 0.12));
+}
+
+.rmg-toolbar-icon-button {
+  width: 32px;
+  padding: 0;
+  border-color: transparent;
+  color: var(--rmg-muted-text-color);
 }
 
 .rmg-view-mode-wrapper {
   display: flex;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
 }
 
-/* ======================================================
-   5. Aufgabenliste (Sidebar)
-   ====================================================== */
-.rmg-task-list {
-  width: 160px;
-  flex-shrink: 0;
-  background-color: var(--rmg-bg-color);
-  border-right: 1px solid var(--rmg-border-color);
-  z-index: 200;
+.rmg-view-mode-selector {
+  display: inline-flex;
+  max-width: 100%;
+  overflow-x: auto;
+  gap: 1px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--rmg-control-color, rgba(100, 116, 139, 0.1));
+  scrollbar-width: none;
+}
+
+.rmg-view-mode-button {
+  height: 26px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--rmg-muted-text-color, inherit);
+  font: inherit;
+  font-size: 0.8125em;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.rmg-view-mode-button:hover {
+  color: var(--rmg-text-color);
+}
+
+.rmg-view-mode-button-active {
+  background: var(--rmg-control-active-color, var(--rmg-bg-color));
+  color: var(--rmg-text-color);
+  box-shadow: 0 1px 2px var(--rmg-shadow-hover);
+}
+
+.rmg-dark .rmg-view-mode-button-active {
+  background: var(--rmg-control-active-color, var(--rmg-border-color));
+}
+
+/* ---- List --------------------------------------------------------------- */
+
+.rmg-task-list,
+.rmg-task-list-custom {
   position: sticky;
   left: 0;
+  z-index: 40;
+  flex-shrink: 0;
+}
+
+.rmg-task-list {
+  display: flex;
+  flex-direction: column;
+  width: var(--rmg-list);
+  border-right: 1px solid var(--rmg-border-color);
+  background: var(--rmg-surface-color);
 }
 
 .rmg-task-list-header {
-  padding: 8px;
-  font-weight: 600;
-  border-bottom: 1px solid var(--rmg-border-color);
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
-  align-items: center;
-  box-sizing: border-box;
-  transition: height 0.2s ease;
-  height: calc(var(--rmg-header-height) + 1px);
-  position: relative;
-  z-index: 201;
-  background-color: var(--rmg-bg-color);
-  will-change: transform;
+  flex-shrink: 0;
+  align-items: flex-end;
+  height: var(--rmg-header-height);
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--rmg-border-color);
+  background: var(--rmg-surface-color);
+  color: var(--rmg-muted-text-color);
+  font-size: 0.8125em;
+  font-weight: 600;
 }
 
-/* Höherer Header für Minute/Hour/Day/Week View mit doppelten Timeline-Headern */
-/* Nur wenn showTimelineHeader true ist (default) */
-.rmg-gantt-chart[data-view-mode="minute"]
-  .rmg-task-list-header[data-show-timeline-header="true"],
-.rmg-gantt-chart[data-view-mode="hour"]
-  .rmg-task-list-header[data-show-timeline-header="true"],
-.rmg-gantt-chart[data-view-mode="day"]
-  .rmg-task-list-header[data-show-timeline-header="true"],
-.rmg-gantt-chart[data-view-mode="week"]
-  .rmg-task-list-header[data-show-timeline-header="true"] {
-  height: calc(var(--rmg-header-height) * 2 + 2px);
-}
-
-/* Standard Höhe beibehalten wenn showTimelineHeader false ist */
-.rmg-gantt-chart[data-view-mode="minute"]
-  .rmg-task-list-header[data-show-timeline-header="false"],
-.rmg-gantt-chart[data-view-mode="hour"]
-  .rmg-task-list-header[data-show-timeline-header="false"],
-.rmg-gantt-chart[data-view-mode="day"]
-  .rmg-task-list-header[data-show-timeline-header="false"],
-.rmg-gantt-chart[data-view-mode="week"]
-  .rmg-task-list-header[data-show-timeline-header="false"] {
-  height: calc(var(--rmg-header-height) + 1px);
+.rmg-task-list-header[data-has-bands="true"] {
+  height: calc(var(--rmg-header-height) * 2);
 }
 
 .rmg-task-group {
-  padding: 8px;
-  border-bottom: 1px solid var(--rmg-border-color);
-  background-color: var(--rmg-bg-color);
-  cursor: pointer;
-  transition: background-color 0.15s ease;
   position: relative;
-  z-index: 200;
+  flex-shrink: 0;
+  padding: 10px 14px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--rmg-border-color);
+  transition: background-color 150ms ease;
 }
 
-.rmg-task-group:hover {
-  background-color: rgba(0, 0, 0, 0.05);
+.rmg-task-group[data-clickable="true"] {
+  cursor: pointer;
 }
 
-.rmg-dark .rmg-task-group:hover {
-  background-color: rgba(255, 255, 255, 0.05);
+.rmg-task-group[data-clickable="true"]:hover {
+  background: var(--rmg-hover-color, rgba(100, 116, 139, 0.08));
+}
+
+.rmg-task-group-content {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rmg-task-group-icon {
+  display: inline-flex;
+  flex-shrink: 0;
 }
 
 .rmg-task-group-name {
-  font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 550;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.rmg-task-group-description,
+.rmg-task-group-count {
+  overflow: hidden;
+  color: var(--rmg-muted-text-color);
+  font-size: 0.8125em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Columns */
+
+.rmg-list-row {
+  display: flex;
+  align-items: flex-start;
+}
+
+.rmg-list-main,
+.rmg-list-header-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.rmg-list-cell {
+  flex-shrink: 0;
+  padding-left: 12px;
+  overflow: hidden;
+  color: var(--rmg-muted-text-color);
+  font-size: 0.8125rem;
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rmg-task-list-header .rmg-list-cell {
+  font-weight: 600;
+}
+
+/* Tree layout */
+
+.rmg-task-group-tree {
+  padding: 0;
+}
+
+.rmg-tree-group,
+.rmg-tree-task {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px 0 8px;
+}
+
+.rmg-tree-group {
+  font-weight: 600;
+}
+
+.rmg-tree-group .rmg-task-group-name {
+  flex: 1;
+}
+
+.rmg-tree-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--rmg-muted-text-color);
+  cursor: pointer;
+}
+
+.rmg-tree-toggle:hover {
+  background: var(--rmg-hover-color, rgba(100, 116, 139, 0.14));
+  color: var(--rmg-text-color);
+}
+
+.rmg-tree-toggle svg {
+  transition: transform var(--rmg-duration, 160ms) var(--rmg-ease);
+}
+
+.rmg-tree-toggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.rmg-tree-task {
+  padding-left: 38px;
+  color: var(--rmg-text-color);
+  cursor: pointer;
+}
+
+.rmg-tree-task:hover {
+  background: var(--rmg-hover-color, rgba(100, 116, 139, 0.08));
+}
+
+.rmg-tree-task-name {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.rmg-task-group-description {
-  font-size: 0.75rem;
-  color: var(--rmg-gray-500);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-top: 4px;
 }
 
-.rmg-dark .rmg-task-group-description {
-  color: var(--rmg-gray-400);
+.rmg-tree-task-percent {
+  color: var(--rmg-muted-text-color);
+  font-size: 0.8125em;
+  font-variant-numeric: tabular-nums;
 }
 
-/* ======================================================
-   6. Timeline und Grid
-   ====================================================== */
+/* ---- Timeline header ---------------------------------------------------- */
+
 .rmg-timeline-container {
-  flex-grow: 1;
   position: relative;
-  background-color: var(--rmg-bg-color);
-}
-
-.rmg-timeline {
-  min-width: max-content;
+  flex: 1 0 auto;
 }
 
 .rmg-timeline-content {
   position: relative;
-  min-width: max-content;
+}
+
+.rmg-timeline {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--rmg-surface-color);
 }
 
 .rmg-timeline-header,
 .rmg-timeline-header-higher {
-  display: flex;
-  border-bottom: 1px solid var(--rmg-border-color);
-  background-color: var(--rmg-bg-color);
-  min-height: var(--rmg-header-height);
   position: relative;
-  z-index: 100;
-  will-change: transform;
+  height: var(--rmg-header-height);
 }
 
-.rmg-timeline-header-higher {
-  z-index: 101;
+.rmg-timeline-header {
+  border-bottom: 1px solid var(--rmg-border-color);
 }
 
 .rmg-timeline-unit {
-  flex-shrink: 0;
-  padding: 8px 4px;
-  font-weight: 600;
-  text-align: center;
-  border-right: 1px solid var(--rmg-border-color);
-  height: var(--rmg-header-height);
-  box-sizing: border-box;
+  position: absolute;
+  top: 0;
+  bottom: 0;
   display: flex;
-  justify-content: center;
   align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--rmg-muted-text-color);
+  font-size: 0.8125em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.rmg-timeline-unit:last-child {
-  border-right: none;
+.rmg-timeline-header .rmg-timeline-unit {
+  border-left: 1px solid var(--rmg-grid-color);
 }
 
-.rmg-timeline-unit-current {
-  background-color: var(--rmg-highlight-color);
+.rmg-timeline-weekday {
+  opacity: 0.65;
 }
+
+.rmg-timeline-header-higher .rmg-timeline-unit {
+  justify-content: flex-start;
+  /* Not "hidden": that would stop the label from sticking. */
+  overflow-x: clip;
+  border-left: 1px solid var(--rmg-border-color);
+  color: var(--rmg-text-color);
+  font-weight: 600;
+}
+
+.rmg-timeline-header .rmg-timeline-unit:first-child,
+.rmg-timeline-header-higher .rmg-timeline-unit:first-child {
+  border-left-color: transparent;
+}
+
+/* Stays readable while its month (or day, or year) scrolls past. */
+.rmg-timeline-band-label {
+  position: sticky;
+  left: calc(var(--rmg-list-left) + 2px);
+  padding: 0 10px;
+}
+
+/* Today is marked where people look for dates: in the header. */
+.rmg-timeline-unit-current,
+.rmg-timeline-unit-current .rmg-timeline-weekday {
+  color: var(--rmg-marker-color);
+  font-weight: 650;
+  opacity: 1;
+}
+
+.rmg-timeline-unit-current .rmg-timeline-unit-label {
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 7px;
+  background: var(--rmg-marker-color);
+  color: var(--rmg-marker-text-color, #ffffff);
+  line-height: 22px;
+  text-align: center;
+}
+
+.rmg-dark .rmg-timeline-unit-current .rmg-timeline-unit-label {
+  color: var(--rmg-marker-text-color, #14181f);
+}
+
+/* Arrangements */
+
+.rmg-gantt-chart[data-task-list="right"] .rmg-container {
+  --rmg-list-left: 0px;
+}
+
+.rmg-gantt-chart:is([data-task-list="inline"], [data-task-list="hidden"])
+  .rmg-container {
+  --rmg-list-left: 0px;
+}
+
+.rmg-gantt-chart[data-task-list="right"]
+  :is(.rmg-task-list, .rmg-task-list-custom) {
+  right: 0;
+  left: auto;
+  order: 1;
+  border-right: 0;
+  border-left: 1px solid var(--rmg-border-color);
+}
+
+.rmg-gantt-chart[data-timeline-header="bottom"] .rmg-container {
+  --rmg-header-top: 0px;
+}
+
+.rmg-gantt-chart[data-timeline-header="bottom"]
+  :is(.rmg-timeline-content, .rmg-timeline) {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.rmg-gantt-chart[data-timeline-header="bottom"] .rmg-timeline,
+.rmg-gantt-chart[data-timeline-header="bottom"] .rmg-task-list-header {
+  top: auto;
+  bottom: 0;
+}
+
+.rmg-gantt-chart[data-timeline-header="bottom"] .rmg-timeline-header {
+  border-top: 1px solid var(--rmg-border-color);
+  border-bottom: 0;
+}
+
+.rmg-gantt-chart[data-timeline-header="bottom"] .rmg-task-list-header {
+  align-items: flex-start;
+  order: 1;
+  margin-top: -1px;
+  border-top: 1px solid var(--rmg-border-color);
+  border-bottom: 0;
+}
+
+.rmg-gantt-chart[data-timeline-header="bottom"] .rmg-timeline {
+  margin-top: -1px;
+}
+
+.rmg-gantt-chart[data-timeline-header="hidden"] .rmg-container {
+  --rmg-header-top: 0px;
+}
+
+.rmg-gantt-chart[data-timeline-header="hidden"] .rmg-task-list-header {
+  display: none;
+}
+
+.rmg-timeline-grid > .rmg-task-row:last-of-type,
+.rmg-task-group:last-child {
+  border-bottom-color: transparent;
+}
+
+/* ---- Grid --------------------------------------------------------------- */
 
 .rmg-timeline-grid {
   position: relative;
-  min-width: max-content;
+  min-height: 60px;
+  background-image: linear-gradient(
+    to right,
+    var(--rmg-grid-color) 1px,
+    transparent 1px
+  );
+  background-size: var(--gantt-unit-width) 100%;
 }
 
-/* Grid-Linien für Hour/Minute View */
-.rmg-timeline-grid[data-view-mode="minute"],
-.rmg-timeline-grid[data-view-mode="hour"] {
-  background-image: repeating-linear-gradient(
-    to right,
-    transparent,
-    transparent calc(var(--gantt-unit-width) - 1px),
-    var(--rmg-border-color) calc(var(--gantt-unit-width) - 1px),
-    var(--rmg-border-color) var(--gantt-unit-width)
-  );
+.rmg-weekend,
+.rmg-marker-range {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
+.rmg-weekend {
+  background: var(--rmg-weekend-color);
 }
 
 .rmg-task-row {
   position: relative;
   border-bottom: 1px solid var(--rmg-border-color);
-  background-color: var(--rmg-bg-color);
-  min-height: var(--rmg-row-height);
-  box-sizing: border-box;
-  min-width: 100%;
 }
 
-/* Spezielle Minute und Hour View Styles */
-.rmg-timeline[data-view-mode="minute"] .rmg-timeline-unit,
-.rmg-timeline[data-view-mode="hour"] .rmg-timeline-unit {
-  font-size: 0.7rem;
-  padding: 4px 2px;
-  border-right: 1px dotted var(--rmg-border-color);
+.rmg-gantt-chart[data-layout="tree"] .rmg-task-row,
+.rmg-gantt-chart[data-layout="tree"] .rmg-task-group {
+  background-image: linear-gradient(
+    to top,
+    var(--rmg-grid-color) 1px,
+    transparent 1px
+  );
+  background-size: 100% var(--rmg-row-height);
 }
 
-.rmg-timeline[data-view-mode="minute"]
-  .rmg-timeline-header-higher
-  .rmg-timeline-unit,
-.rmg-timeline[data-view-mode="hour"]
-  .rmg-timeline-header-higher
-  .rmg-timeline-unit {
-  font-weight: 600;
-  background-color: rgba(0, 0, 0, 0.02);
-}
-
-.rmg-dark
-  .rmg-timeline[data-view-mode="minute"]
-  .rmg-timeline-header-higher
-  .rmg-timeline-unit,
-.rmg-dark
-  .rmg-timeline[data-view-mode="hour"]
-  .rmg-timeline-header-higher
-  .rmg-timeline-unit {
-  background-color: rgba(255, 255, 255, 0.02);
-}
-
-.rmg-timeline[data-view-mode="minute"] .rmg-timeline-unit-current,
-.rmg-timeline[data-view-mode="hour"] .rmg-timeline-unit-current {
-  background-color: var(--rmg-highlight-color);
-  font-weight: 700;
-}
-
-.rmg-timeline-grid[data-view-mode="minute"] .rmg-task-item,
-.rmg-timeline-grid[data-view-mode="hour"] .rmg-task-item {
-  height: 28px;
-  font-size: 0.75rem;
-}
-
-/* ======================================================
-   7. Aufgabenelemente
-   ====================================================== */
-.rmg-task-item {
+.rmg-lane-header {
   position: absolute;
-  height: var(--rmg-task-height);
-  background-color: var(--rmg-task-color);
-  border-radius: var(--rmg-task-border-radius);
-  color: var(--rmg-task-text-color);
+  inset: 0 0 auto;
+  z-index: 4;
+  height: 40px;
+  pointer-events: none;
+}
+
+.rmg-gantt-chart[data-layout="tree"] .rmg-lane-header {
+  height: calc(var(--rmg-row-height) - 8px);
+}
+
+.rmg-lane-label {
+  position: sticky;
+  left: calc(var(--rmg-list-left) + 12px);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100cqi - 32px);
+  height: 100%;
+  white-space: nowrap;
+}
+
+.rmg-lane-label > button {
+  pointer-events: auto;
+}
+
+.rmg-lane-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--rmg-text-color);
+  font: inherit;
+  font-weight: 650;
+}
+
+button.rmg-lane-name {
+  cursor: pointer;
+}
+
+button.rmg-lane-name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.rmg-lane-description {
+  overflow: hidden;
+  color: var(--rmg-muted-text-color);
+  font-size: 0.8125em;
+  text-overflow: ellipsis;
+}
+
+.rmg-task-row[data-drawable="true"] {
+  cursor: cell;
+}
+
+.rmg-task-row-drop-target {
+  background-color: color-mix(in srgb, var(--rmg-accent-color) 8%, transparent);
+}
+
+.rmg-empty {
+  position: relative;
+  height: 160px;
+}
+
+.rmg-empty-content {
+  position: sticky;
+  left: calc(var(--rmg-list-left) + 24px);
+  display: inline-block;
+  padding: 24px;
+  color: var(--rmg-muted-text-color);
+}
+
+/* ---- Bars --------------------------------------------------------------- */
+
+.rmg-task-item,
+.rmg-milestone,
+.rmg-task-item-custom {
+  z-index: 2;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.rmg-task-item {
+  --rmg-bar-color: var(--rmg-task-color);
+
+  position: absolute;
   display: flex;
   align-items: center;
-  padding: 0 8px;
-  font-weight: 500;
-  font-size: 0.875rem;
-  box-shadow: 0 1px 2px var(--rmg-shadow-color);
+  height: var(--rmg-task-height);
+  border: 1px solid transparent;
+  border-radius: var(--rmg-task-border-radius);
+  background: var(--rmg-bar-color);
+  color: var(--rmg-task-text-color);
+  font-size: 0.875em;
+  font-weight: 550;
   cursor: pointer;
+  /*
+   * Only the row may animate. An animated position would lag behind the grid
+   * whenever the timeline grows or is zoomed.
+   */
   transition:
-    transform 0.15s ease,
-    box-shadow 0.15s ease;
-  z-index: 1;
-  box-sizing: border-box;
-  overflow: hidden;
-  min-width: 20px;
+    top var(--rmg-duration, 160ms) var(--rmg-ease),
+    box-shadow 150ms ease;
+}
+
+.rmg-task-item[data-movable="true"],
+.rmg-milestone[data-movable="true"],
+.rmg-task-item-custom[data-movable="true"] {
+  cursor: grab;
+  touch-action: pan-y;
 }
 
 .rmg-task-item:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 3px 6px var(--rmg-shadow-hover);
-  z-index: 20;
+  z-index: 3;
+  box-shadow: 0 2px 8px var(--rmg-shadow-hover);
 }
 
-.rmg-task-item-dragging {
-  z-index: 100;
+.rmg-gantt-chart .rmg-task-item-dragging {
+  z-index: 6;
   cursor: grabbing;
-  box-shadow: 0 5px 10px var(--rmg-shadow-drag);
-  opacity: 0.95;
-}
-.rmg-task-item-name {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
-  user-select: none;
-  line-height: 1.2;
-  flex: 1;
-  min-width: 0;
+  box-shadow: 0 8px 20px var(--rmg-shadow-drag);
 }
 
-/* ======================================================
-   8. Resize Handles
-   ====================================================== */
+/*
+ * The name stays inside its bar and is cut off when it does not fit. In a long
+ * bar it follows along, so it can be read wherever people have scrolled to.
+ */
+.rmg-task-item-name {
+  position: sticky;
+  left: var(--rmg-list-left);
+  z-index: 1;
+  min-width: 0;
+  padding: 0 10px;
+  overflow: hidden;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.rmg-task-item-name-tight {
+  padding: 0 6px;
+}
+
+.rmg-task-item-name-outside,
+.rmg-gantt-chart[data-task-labels="above"] .rmg-task-item-name {
+  position: absolute;
+  overflow: visible;
+  color: var(--rmg-text-color);
+}
+
+/* Links turn off within 24px. The name starts after that. */
+.rmg-task-item-name-outside {
+  left: 100%;
+  padding: 0 8px;
+}
+
+.rmg-task-linked .rmg-task-item-name-outside {
+  padding-left: 26px;
+}
+
+.rmg-gantt-chart[data-task-labels="above"] .rmg-task-item-name {
+  bottom: 100%;
+  left: 0;
+  margin-bottom: 3px;
+  padding: 0 1px;
+}
+
+.rmg-task-selected {
+  outline: 2px solid var(--rmg-accent-color);
+  outline-offset: 2px;
+}
+
+.rmg-task-item.rmg-task-critical {
+  box-shadow: 0 0 0 1.5px var(--rmg-critical-color);
+}
+
+.rmg-task-item:focus-visible,
+.rmg-milestone:focus-visible,
+.rmg-task-item-custom:focus-visible,
+.rmg-view-mode-button:focus-visible,
+.rmg-toolbar-button:focus-visible,
+.rmg-lane-name:focus-visible,
+.rmg-tree-toggle:focus-visible,
+.rmg-link-remove:focus-visible,
+.rmg-task-group:focus-visible {
+  outline: 2px solid var(--rmg-accent-color);
+  outline-offset: 2px;
+}
+
+.rmg-task-group:focus-visible,
+.rmg-view-mode-button:focus-visible {
+  outline-offset: -2px;
+}
+
+.rmg-drop-slot {
+  position: absolute;
+  z-index: 1;
+  border: 1.5px dashed var(--rmg-accent-color);
+  border-radius: var(--rmg-task-border-radius);
+  background: color-mix(in srgb, var(--rmg-accent-color) 10%, transparent);
+  pointer-events: none;
+}
+
+.rmg-drop-slot-milestone {
+  border-color: transparent;
+}
+
+.rmg-baseline {
+  position: absolute;
+  z-index: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--rmg-muted-text-color);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.rmg-summary-bar {
+  position: absolute;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--rmg-text-color) 18%, transparent);
+}
+
+.rmg-summary-fill {
+  height: 100%;
+  background: color-mix(in srgb, var(--rmg-text-color) 62%, transparent);
+}
+
+.rmg-milestone.rmg-task-linked .rmg-milestone-name {
+  left: calc(50% + 32px);
+}
+
+/* Resize handles. Wider than they look, so they are easy to hit. */
+
 .rmg-resize-handle {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 8px;
-  background-color: var(--rmg-resize-handle-bg);
+  z-index: 3;
+  width: min(10px, 35%);
   cursor: ew-resize;
+  touch-action: none;
+}
+
+.rmg-resize-handle::after {
+  content: "";
+  position: absolute;
+  top: 25%;
+  bottom: 25%;
+  left: calc(50% - 1.5px);
+  width: 3px;
+  border-radius: 2px;
+  background: var(--rmg-resize-handle-bg);
   opacity: 0;
-  transition: opacity 0.15s ease;
-  z-index: 2;
+  transition: opacity 150ms ease;
 }
 
 .rmg-resize-handle-left {
   left: 0;
-  border-top-left-radius: var(--rmg-task-border-radius);
-  border-bottom-left-radius: var(--rmg-task-border-radius);
 }
 
 .rmg-resize-handle-right {
   right: 0;
-  border-top-right-radius: var(--rmg-task-border-radius);
-  border-bottom-right-radius: var(--rmg-task-border-radius);
 }
 
-.rmg-task-item:hover .rmg-resize-handle {
+.rmg-task-item:hover .rmg-resize-handle::after,
+.rmg-task-item:focus-visible .rmg-resize-handle::after,
+.rmg-task-selected .rmg-resize-handle::after {
   opacity: 1;
 }
 
-/* ======================================================
-   9. Progress Bar - IMPROVED for better usability
-   ====================================================== */
+/* Progress */
+
 .rmg-progress-bar {
   position: absolute;
-  bottom: 4px;
-  left: 4px;
-  right: 4px;
-  height: 4px;
-  background-color: var(--rmg-progress-bg);
+  right: 5px;
+  bottom: 3px;
+  left: 5px;
+  height: 3px;
+  overflow: hidden;
   border-radius: 2px;
-  overflow: visible; /* Changed from hidden to allow handle to overflow */
-  cursor: pointer;
-  z-index: 5; /* Ensure progress bar is above task content but below handles */
+  background: var(--rmg-progress-bg);
+  pointer-events: none;
 }
 
 .rmg-progress-fill {
-  position: relative;
   height: 100%;
-  background-color: var(--rmg-progress-fill);
-  border-radius: 2px;
-  transition: width 0.3s ease-out;
+  border-radius: inherit;
+  background: var(--rmg-progress-fill);
 }
 
-/* IMPROVED: Progress handle with better visibility and hitbox */
 .rmg-progress-handle {
   position: absolute;
-  right: -6px; /* Adjusted positioning */
-  top: 50%;
-  transform: translateY(-50%);
-  height: 14px; /* Increased size */
-  width: 14px; /* Increased size */
+  bottom: -5px;
+  z-index: 4;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border: 2px solid var(--rmg-bar-color, var(--rmg-task-color));
   border-radius: 50%;
-  background-color: white;
-  border: 2px solid var(--rmg-task-color);
-  box-shadow: 0 2px 4px var(--rmg-shadow-color);
+  background: #ffffff;
+  box-shadow: 0 1px 3px var(--rmg-shadow-drag);
   cursor: ew-resize;
   opacity: 0;
-  transition:
-    opacity 0.2s ease,
-    transform 0.15s ease,
-    box-shadow 0.15s ease;
-  z-index: 1001; /* Very high z-index to be above everything */
-  pointer-events: auto; /* Ensure handle is interactive */
+  touch-action: none;
+  transition: opacity 150ms ease;
 }
 
-/* Show handle on task hover */
-.rmg-task-item:hover .rmg-progress-handle {
+/* A larger target than the visible dot. */
+.rmg-progress-handle::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+.rmg-task-item:hover .rmg-progress-handle,
+.rmg-task-selected .rmg-progress-handle,
+.rmg-task-item-dragging .rmg-progress-handle {
   opacity: 1;
 }
 
-/* Enhanced hover and dragging states */
-.rmg-progress-handle:hover {
-  transform: translateY(-50%) scale(1.25);
-  box-shadow: 0 3px 6px var(--rmg-shadow-hover);
-  border-width: 3px;
+/* The built-in look: the finished part of a bar is a shade darker. */
+.rmg-gantt-chart[data-rmg-theme="default"] .rmg-progress-bar {
+  inset: 0;
+  height: auto;
+  border-radius: calc(var(--rmg-task-border-radius) - 1px);
+  background: transparent;
 }
 
-.rmg-progress-handle-dragging {
-  opacity: 1 !important;
-  transform: translateY(-50%) scale(1.3);
-  box-shadow: 0 4px 8px var(--rmg-shadow-drag);
-  border-width: 3px;
-  background-color: var(--rmg-task-color);
-  border-color: white;
+.rmg-gantt-chart[data-rmg-theme="default"] .rmg-progress-fill {
+  border-radius: 0;
+  background: var(--rmg-progress-overlay, rgba(3, 7, 30, 0.24));
 }
 
-/* Progress Tooltip - shown when dragging progress handle - IMPROVED positioning */
-.rmg-progress-tooltip {
+/* Milestones */
+
+.rmg-milestone {
+  --rmg-bar-color: var(--rmg-task-color);
+
   position: absolute;
-  right: -6px;
-  top: -32px;
-  transform: translateX(50%);
-  background-color: var(--rmg-tooltip-bg);
-  color: var(--rmg-tooltip-text);
-  border: 1px solid var(--rmg-tooltip-border);
-  padding: 4px 8px;
-  border-radius: 4px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  white-space: nowrap;
-  box-shadow: 0 2px 8px var(--rmg-shadow-color);
-  z-index: 1002;
-  pointer-events: none;
-  animation: fadeIn 0.15s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  cursor: pointer;
 }
 
-/* Arrow for tooltip */
-.rmg-progress-tooltip::after {
+.rmg-milestone-shape {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  transform: rotate(45deg);
+  border-radius: 4px;
+  background: var(--rmg-bar-color);
+}
+
+.rmg-milestone-dragging {
+  z-index: 6;
+  cursor: grabbing;
+}
+
+.rmg-milestone-name {
+  position: absolute;
+  left: calc(50% + 18px);
+  font-size: 0.875em;
+  font-weight: 550;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.rmg-milestone.rmg-task-critical .rmg-milestone-shape {
+  box-shadow: 0 0 0 2px var(--rmg-critical-color);
+}
+
+/* ---- Dependency links --------------------------------------------------- */
+
+.rmg-dependency-links {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.rmg-dependency-link {
+  stroke: var(--rmg-dependency-color);
+  stroke-width: 1.5;
+  transition:
+    stroke 150ms ease,
+    stroke-width 150ms ease;
+}
+
+.rmg-dependency-link-critical {
+  stroke: var(--rmg-critical-color);
+}
+
+.rmg-dependency-link-active {
+  stroke-width: 2.5;
+}
+
+.rmg-arrow-normal {
+  fill: var(--rmg-dependency-color);
+}
+
+.rmg-arrow-critical {
+  fill: var(--rmg-critical-color);
+}
+
+.rmg-dependency-hit {
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.rmg-dependency-hit:focus {
+  outline: none;
+}
+
+.rmg-dependency-hit:focus-visible + .rmg-dependency-link {
+  stroke: var(--rmg-accent-color);
+  stroke-width: 3;
+}
+
+.rmg-dependency-hit:hover + .rmg-dependency-link {
+  stroke-width: 2.5;
+}
+
+.rmg-link-remove {
+  position: absolute;
+  z-index: 7;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 0;
+  border-radius: 50%;
+  background: var(--rmg-critical-color);
+  color: var(--rmg-bg-color);
+  box-shadow: 0 2px 6px var(--rmg-shadow-drag);
+  cursor: pointer;
+}
+
+.rmg-link-dot {
+  position: absolute;
+  top: 50%;
+  z-index: 5;
+  width: 11px;
+  height: 11px;
+  margin-top: -5.5px;
+  border: 2px solid var(--rmg-accent-color);
+  border-radius: 50%;
+  background: var(--rmg-bg-color);
+  cursor: crosshair;
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  transition:
+    opacity 150ms ease,
+    transform 150ms ease;
+}
+
+/* Bridges the gap to the bar, so the dot does not vanish on the way there. */
+.rmg-link-dot::before {
   content: "";
   position: absolute;
-  top: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  border: 4px solid transparent;
-  border-top-color: var(--rmg-tooltip-border);
+  inset: -7px;
 }
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateX(50%) translateY(-5px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(50%) translateY(0);
-  }
+.rmg-link-dot-start {
+  left: -17px;
 }
 
-/* ======================================================
-   10. Today Marker
-   ====================================================== */
+.rmg-link-dot-end {
+  right: -17px;
+}
+
+.rmg-milestone .rmg-link-dot-start {
+  left: calc(50% - 27px);
+}
+
+.rmg-milestone .rmg-link-dot-end {
+  right: calc(50% - 27px);
+}
+
+.rmg-link-dot:hover {
+  transform: scale(1.25);
+}
+
+.rmg-task-item:hover .rmg-link-dot,
+.rmg-milestone:hover .rmg-link-dot,
+.rmg-task-selected .rmg-link-dot,
+.rmg-is-linking .rmg-task-item:hover .rmg-link-dot {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.rmg-link-preview {
+  z-index: 8;
+}
+
+.rmg-link-preview polyline {
+  fill: none;
+  stroke: var(--rmg-accent-color);
+  stroke-dasharray: 5 4;
+  stroke-width: 2;
+}
+
+.rmg-link-preview circle {
+  fill: var(--rmg-accent-color);
+}
+
+.rmg-link-preview .rmg-link-invalid {
+  stroke: var(--rmg-critical-color);
+}
+
+.rmg-link-preview .rmg-link-invalid + circle {
+  fill: var(--rmg-critical-color);
+}
+
+/* ---- Markers ------------------------------------------------------------ */
+
 .rmg-today-marker {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 1px;
+  width: 0;
   pointer-events: none;
 }
 
-/* The actual line as pseudo-element with low z-index */
 .rmg-today-marker::before {
   content: "";
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 0;
-  width: 1px;
-  background-color: var(--rmg-marker-color);
-  box-shadow: 0 0 4px var(--rmg-marker-color);
-  z-index: 50;
+  left: -0.75px;
+  z-index: 1;
+  width: 1.5px;
+  background: var(--rmg-marker-color);
 }
 
+/* The head of the line rests on the header, also while people scroll down. */
+.rmg-today-marker::after {
+  content: "";
+  position: sticky;
+  top: calc(var(--rmg-header-top) - 3.5px);
+  z-index: 31;
+  display: block;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  background: var(--rmg-marker-color);
+}
+
+.rmg-gantt-chart[data-timeline-header="bottom"] .rmg-today-marker::after {
+  display: none;
+}
+
+/* A flag next to the line. It never covers a date in the header. */
 .rmg-today-marker-label {
+  position: sticky;
+  top: var(--rmg-header-top);
+  z-index: 5;
+  width: max-content;
+  max-width: 160px;
+  padding: 0 6px;
+  overflow: hidden;
+  border-radius: 0 0 5px 0;
+  background: var(--rmg-marker-color);
+  color: var(--rmg-marker-text-color, #ffffff);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rmg-today-marker:has(.rmg-today-marker-label)::after {
+  display: none;
+}
+
+.rmg-dark .rmg-today-marker-label {
+  color: var(--rmg-marker-text-color, #14181f);
+}
+
+.rmg-marker-range {
+  background: color-mix(in srgb, var(--rmg-marker-color) 10%, transparent);
+}
+
+.rmg-marker-range-label {
   position: absolute;
-  top: -11px;
-  left: 0;
-  transform: translateX(-50%);
-  background-color: var(--rmg-marker-color);
-  color: white;
-  padding: 2px 4px;
-  border-radius: 2px;
-  font-size: 0.625rem;
+  top: 4px;
+  left: 6px;
+  color: color-mix(in srgb, var(--rmg-marker-color) 70%, var(--rmg-text-color));
+  font-size: 0.75em;
   font-weight: 600;
   white-space: nowrap;
-  box-shadow: 0 1px 3px var(--rmg-shadow-color);
-  z-index: 1100 !important;
-  will-change: transform;
 }
 
-/* ======================================================
-   11. Tooltip
-   ====================================================== */
+/* ---- Tooltip ------------------------------------------------------------ */
+
 .rmg-tooltip {
   position: absolute;
-  z-index: 1000;
-  background-color: var(--rmg-tooltip-bg);
-  color: var(--rmg-tooltip-text);
+  z-index: 60;
+  min-width: 180px;
+  max-width: 320px;
+  padding: 10px 12px;
   border: 1px solid var(--rmg-tooltip-border);
-  border-radius: 4px;
-  padding: 8px;
-  font-size: 0.75rem;
-  box-shadow: 0 2px 8px var(--rmg-shadow-color);
-  opacity: 0;
-  transform: translateY(5px);
-  transition:
-    opacity 0.2s ease,
-    transform 0.2s ease;
+  border-radius: 8px;
+  background: var(--rmg-tooltip-bg);
+  color: var(--rmg-tooltip-text);
+  box-shadow: 0 8px 24px var(--rmg-shadow-hover);
+  font-size: 0.8125em;
+  line-height: 1.45;
   pointer-events: none;
-  min-width: 12rem;
 }
 
-.rmg-tooltip-visible {
-  opacity: 1;
-  transform: translateY(0);
+@media (prefers-reduced-motion: no-preference) {
+  .rmg-tooltip {
+    animation: rmg-tooltip-in 140ms ease 90ms backwards;
+  }
+
+  .rmg-is-dragging > .rmg-tooltip {
+    animation: none;
+  }
+}
+
+@keyframes rmg-tooltip-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .rmg-tooltip-title {
-  font-weight: bold;
-  margin-bottom: 4px;
+  font-size: 1.05em;
+  font-weight: 650;
 }
 
 .rmg-tooltip-action {
-  font-size: 0.7rem;
-  color: var(--rmg-blue-500);
-  font-style: italic;
-  margin-bottom: 4px;
+  opacity: 0.75;
 }
 
 .rmg-tooltip-content {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 4px 8px;
+  gap: 2px 12px;
+  margin: 6px 0 0;
 }
 
 .rmg-tooltip-row {
@@ -646,282 +1341,542 @@
 }
 
 .rmg-tooltip-label {
-  font-weight: 600;
-  color: var(--rmg-gray-500);
+  opacity: 0.72;
 }
 
-.rmg-dark .rmg-tooltip-label {
-  color: var(--rmg-gray-400);
+.rmg-tooltip-value {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
 }
 
-/* ======================================================
-   12. View Mode Selector
-   ====================================================== */
-.rmg-view-mode-selector {
-  display: inline-flex;
-  background-color: rgba(0, 0, 0, 0.05);
-  border-radius: 9999px;
-  padding: 2px;
-  border: 1px solid var(--rmg-border-color);
+/* ---- Helpers ------------------------------------------------------------ */
+
+.rmg-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
   overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-.rmg-dark .rmg-view-mode-selector {
-  background-color: rgba(255, 255, 255, 0.05);
+@media (pointer: coarse) {
+  .rmg-resize-handle {
+    width: min(18px, 35%);
+  }
+
+  .rmg-view-mode-button,
+  .rmg-toolbar-button {
+    height: 40px;
+  }
+
+  .rmg-toolbar-icon-button {
+    width: 40px;
+  }
 }
 
-.rmg-view-mode-button {
-  border: none;
-  background: transparent;
-  color: var(--rmg-text-color);
-  padding: 4px 12px;
-  font-size: 0.75rem;
-  font-weight: 500;
-  border-radius: 9999px;
-  cursor: pointer;
-  transition: all 0.15s ease;
+@container rmg-chart (max-width: 719px) {
+  .rmg-list-cell {
+    display: none;
+  }
+
+  .rmg-container {
+    --rmg-list: min(var(--rmg-task-list-width), 200px, 38cqi);
+  }
 }
 
-.rmg-view-mode-button-active {
-  background-color: var(--rmg-blue-500);
-  color: white;
-  font-weight: 600;
+@container rmg-chart (max-width: 519px) {
+  .rmg-header {
+    padding: 10px;
+  }
+
+  /* Title and buttons share the first line, the views get the second. */
+  .rmg-title {
+    flex: 1 1 auto;
+    order: -1;
+  }
+
+  .rmg-toolbar-spacer {
+    display: none;
+  }
+
+  .rmg-view-mode-wrapper {
+    flex: 1 0 100%;
+    order: 1;
+  }
+
+  .rmg-view-mode-selector {
+    width: 100%;
+  }
+
+  .rmg-view-mode-button {
+    flex: 1 0 auto;
+    padding: 0 8px;
+  }
+
+  .rmg-task-list-header,
+  .rmg-task-group:not(.rmg-task-group-tree) {
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+
+  .rmg-tree-group,
+  .rmg-tree-task {
+    padding-right: 8px;
+    padding-left: 4px;
+  }
+
+  .rmg-tree-task {
+    padding-left: 16px;
+  }
+
+  .rmg-tree-task-percent,
+  .rmg-tree-group .rmg-task-group-count,
+  .rmg-lane-description {
+    display: none;
+  }
 }
 
-/* ======================================================
-   13. Scrollbar Styling
-   ====================================================== */
-.rmg-container {
-  /* Firefox scrollbar */
-  scrollbar-width: thin;
-  scrollbar-color: var(--rmg-scrollbar-thumb) var(--rmg-scrollbar-track);
-  scroll-behavior: smooth;
+@media (prefers-reduced-motion: reduce) {
+  .rmg-gantt-chart *,
+  .rmg-gantt-chart *::before,
+  .rmg-gantt-chart *::after {
+    transition-duration: 0.01ms !important;
+  }
 }
 
-/* Webkit-based browsers (Chrome, Safari, newer Edge) */
-.rmg-container::-webkit-scrollbar {
-  width: var(--rmg-scrollbar-size);
-  height: var(--rmg-scrollbar-size);
+@media (forced-colors: active) {
+  .rmg-task-item,
+  .rmg-milestone-shape {
+    border: 1px solid CanvasText;
+    forced-color-adjust: none;
+  }
 }
 
-.rmg-container::-webkit-scrollbar-track {
-  background: var(--rmg-scrollbar-track);
-  border-radius: 12px;
-  margin: 0 6px; /* Add some space on the edges */
+/* ---- Theme: glass ------------------------------------------------------- */
+
+.rmg-gantt-chart[data-rmg-theme="glass"] {
+  --rmg-bg-color: rgba(255, 255, 255, 0.44);
+  --rmg-surface-color: rgba(255, 255, 255, 0.5);
+  --rmg-text-color: #131a33;
+  --rmg-muted-text-color: #414c6b;
+  --rmg-border-color: rgba(38, 52, 110, 0.13);
+  --rmg-grid-color: rgba(38, 52, 110, 0.07);
+  --rmg-weekend-color: rgba(38, 52, 110, 0.04);
+  --rmg-control-color: rgba(38, 52, 110, 0.08);
+  --rmg-control-active-color: rgba(255, 255, 255, 0.9);
+  --rmg-accent-color: #3f51e8;
+  --rmg-task-color: #4f63f5;
+  --rmg-dependency-color: #6673a0;
+  --rmg-resize-handle-bg: color-mix(
+    in srgb,
+    var(--rmg-text-color) 45%,
+    transparent
+  );
+  --rmg-tooltip-bg: rgba(19, 26, 51, 0.94);
+  --rmg-border-radius: 20px;
+  --rmg-task-border-radius: 10px;
+  --rmg-glass-base: #e6ebfb;
+  --rmg-glass-a: #8fb8ff;
+  --rmg-glass-b: #c9a7ff;
+  --rmg-glass-c: #8be3dc;
+
+  border-color: rgba(255, 255, 255, 0.8);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 24px 56px -20px rgba(38, 52, 110, 0.32);
 }
 
-.rmg-container::-webkit-scrollbar-thumb {
-  background-color: var(--rmg-scrollbar-thumb);
-  border-radius: 12px;
-  border: 2px solid transparent;
-  background-clip: content-box;
-  min-height: 40px; /* Minimum height for better usability */
-  transition: background-color 0.2s ease;
+.rmg-gantt-chart.rmg-dark[data-rmg-theme="glass"] {
+  --rmg-bg-color: rgba(11, 14, 32, 0.42);
+  --rmg-surface-color: rgba(15, 19, 42, 0.5);
+  --rmg-text-color: #f1f3ff;
+  --rmg-muted-text-color: #b9c1e2;
+  --rmg-border-color: rgba(255, 255, 255, 0.12);
+  --rmg-grid-color: rgba(255, 255, 255, 0.055);
+  --rmg-weekend-color: rgba(255, 255, 255, 0.028);
+  --rmg-control-color: rgba(255, 255, 255, 0.09);
+  --rmg-control-active-color: rgba(255, 255, 255, 0.2);
+  --rmg-accent-color: #a3b4ff;
+  --rmg-dependency-color: #98a3cf;
+  --rmg-glass-base: #0d1026;
+  --rmg-glass-a: #2743b8;
+  --rmg-glass-b: #7a2f9e;
+  --rmg-glass-c: #0f7a78;
+
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 24px 56px -20px rgba(0, 0, 0, 0.7);
 }
 
-.rmg-container::-webkit-scrollbar-thumb:hover {
-  background-color: var(--rmg-scrollbar-thumb-hover);
-}
-
-.rmg-container::-webkit-scrollbar-corner {
-  background-color: transparent;
-}
-
-/* Auto-Scrolling */
-.rmg-auto-scrolling {
-  scroll-behavior: auto !important;
-}
-
-/* Smooth transitions for view mode switching */
-.rmg-timeline-container {
-  transition: scroll-behavior 0.3s ease;
-}
-
-.rmg-timeline-content {
-  transition:
-    transform 0.3s ease,
-    opacity 0.2s ease;
-}
-
-.rmg-timeline-grid {
-  transition: transform 0.3s ease;
-}
-
-/* Smooth view mode transitions */
-.rmg-gantt-chart[data-view-mode] .rmg-timeline-unit {
-  transition:
-    width 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    padding 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    font-size 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.rmg-timeline-header,
-.rmg-timeline-header-higher {
-  transition: min-height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* Smooth task item transitions during view mode changes (but not during dragging) */
-.rmg-task-item:not([data-dragging="true"]) {
-  transition:
-    transform 0.15s ease,
-    box-shadow 0.15s ease,
-    left 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* Ensure smooth scrolling during auto-scroll */
-.rmg-timeline-container.rmg-auto-scrolling {
-  scroll-behavior: auto !important;
-}
-
-/* Smooth scroll when not auto-scrolling */
-.rmg-timeline-container:not(.rmg-auto-scrolling) {
-  scroll-behavior: smooth;
-}
-
-/* Visual scrollable indicator */
-.rmg-timeline-container.rmg-scrollable-x::after {
+/* The colours behind the glass. */
+.rmg-gantt-chart[data-rmg-theme="glass"]::before {
   content: "";
   position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  width: 24px;
-  background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.03));
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.2s ease;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background:
+    radial-gradient(45% 75% at 12% 8%, var(--rmg-glass-a), transparent 72%),
+    radial-gradient(42% 80% at 88% 18%, var(--rmg-glass-b), transparent 72%),
+    radial-gradient(60% 70% at 58% 108%, var(--rmg-glass-c), transparent 72%),
+    var(--rmg-glass-base);
 }
 
-.rmg-timeline-container.rmg-scrollable-x:hover::after {
-  opacity: 1;
+.rmg-gantt-chart[data-rmg-theme="glass"]
+  :is(.rmg-task-list, .rmg-timeline, .rmg-task-list-header) {
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
 }
 
-.rmg-dark .rmg-timeline-container.rmg-scrollable-x::after {
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.03));
+/* Bars are tinted glass: light from above, and the colour shines through. */
+.rmg-gantt-chart[data-rmg-theme="glass"] .rmg-task-item {
+  border-color: color-mix(in srgb, var(--rmg-bar-color) 42%, #ffffff);
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.62),
+      rgba(255, 255, 255, 0.16)
+    ),
+    color-mix(in srgb, var(--rmg-bar-color) 30%, rgba(255, 255, 255, 0.72));
+  color: color-mix(in srgb, var(--rmg-bar-color) 46%, #060a20);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 6px 16px -8px color-mix(in srgb, var(--rmg-bar-color) 70%, transparent);
 }
 
-@media (max-width: 640px) {
-  .rmg-task-list {
-    width: 120px;
-  }
-
-  .rmg-header {
-    padding: 12px;
-  }
-
-  .rmg-title {
-    font-size: 1.25rem;
-  }
+.rmg-gantt-chart.rmg-dark[data-rmg-theme="glass"] .rmg-task-item {
+  border-color: color-mix(in srgb, var(--rmg-bar-color) 55%, #ffffff);
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.16),
+      rgba(255, 255, 255, 0.02)
+    ),
+    color-mix(in srgb, var(--rmg-bar-color) 52%, rgba(14, 17, 38, 0.7));
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 8px 22px -8px color-mix(in srgb, var(--rmg-bar-color) 80%, transparent);
 }
 
-/* ======================================================
-   15. Dependency Links
-   ====================================================== */
-:root {
-  --rmg-dependency-color: var(--rmg-indigo-500, #6366f1);
+.rmg-gantt-chart[data-rmg-theme="glass"] .rmg-progress-bar {
+  inset: 0;
+  height: auto;
+  border-radius: calc(var(--rmg-task-border-radius) - 1px);
+  background: transparent;
 }
 
-.rmg-dark {
-  --rmg-dependency-color: #818cf8; /* indigo-400 — brighter on dark bg */
+.rmg-gantt-chart[data-rmg-theme="glass"] .rmg-progress-fill {
+  border-radius: 0;
+  background: color-mix(in srgb, var(--rmg-bar-color) 26%, transparent);
 }
 
-.rmg-dependency-links {
-  position: absolute;
-  top: 0;
-  left: 0;
-  pointer-events: none;
-  overflow: visible;
-  z-index: 10;
+.rmg-gantt-chart.rmg-dark[data-rmg-theme="glass"] .rmg-progress-fill {
+  background: color-mix(in srgb, var(--rmg-bar-color) 60%, transparent);
 }
 
-.rmg-dependency-link {
-  transition: opacity 0.15s ease;
+/* ---- Theme: minimal ----------------------------------------------------- */
+
+/* Grey bars with a dot of colour. No frame, no grid. */
+.rmg-gantt-chart[data-rmg-theme="minimal"] {
+  --rmg-text-color: #1c1e21;
+  --rmg-muted-text-color: #63686f;
+  --rmg-border-color: #ededef;
+  --rmg-grid-color: transparent;
+  --rmg-weekend-color: transparent;
+  --rmg-control-color: transparent;
+  --rmg-control-active-color: #f0f1f2;
+  --rmg-marker-color: #1c1e21;
+  --rmg-accent-color: #1c1e21;
+  --rmg-bar-bg: #f0f1f2;
+  --rmg-resize-handle-bg: rgba(28, 30, 33, 0.35);
+  --rmg-border-radius: 0px;
+  --rmg-task-border-radius: 99px;
+
+  border: 0;
+  box-shadow: none;
 }
 
-/* ======================================================
-   16. Utility-Klassen
-   ====================================================== */
-.bg-blue-500 {
+.rmg-gantt-chart.rmg-dark[data-rmg-theme="minimal"] {
+  --rmg-bg-color: #101113;
+  --rmg-surface-color: #101113;
+  --rmg-text-color: #f1f2f4;
+  --rmg-muted-text-color: #a0a5ad;
+  --rmg-border-color: #232529;
+  --rmg-control-active-color: #26282c;
+  --rmg-marker-color: #f1f2f4;
+  --rmg-accent-color: #f1f2f4;
+  --rmg-bar-bg: #232529;
+  --rmg-resize-handle-bg: rgba(255, 255, 255, 0.4);
+}
+
+.rmg-gantt-chart[data-rmg-theme="minimal"]
+  :is(.rmg-task-list, .rmg-header, .rmg-timeline-unit) {
+  border-color: transparent;
+}
+
+.rmg-gantt-chart[data-rmg-theme="minimal"] .rmg-view-mode-button-active {
+  box-shadow: none;
+}
+
+.rmg-gantt-chart[data-rmg-theme="minimal"] .rmg-task-item {
+  background: var(--rmg-bar-bg);
+  color: var(--rmg-text-color);
+}
+
+.rmg-gantt-chart[data-rmg-theme="minimal"]:not([data-task-labels="above"])
+  .rmg-task-item-name:not(.rmg-task-item-name-outside)::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--rmg-bar-color);
+}
+
+.rmg-gantt-chart[data-rmg-theme="minimal"] .rmg-progress-bar {
+  inset: 0;
+  height: auto;
+  border-radius: calc(var(--rmg-task-border-radius) - 1px);
+  background: transparent;
+}
+
+.rmg-gantt-chart[data-rmg-theme="minimal"] .rmg-progress-fill {
+  border-radius: 0;
+  background: color-mix(in srgb, var(--rmg-bar-color) 20%, transparent);
+}
+
+.rmg-gantt-chart.rmg-dark[data-rmg-theme="minimal"] .rmg-progress-fill {
+  background: color-mix(in srgb, var(--rmg-bar-color) 50%, transparent);
+}
+
+/* Without names in the bars, the colour moves into the bar itself. */
+.rmg-gantt-chart[data-rmg-theme="minimal"][data-task-labels="above"]
+  .rmg-progress-fill {
+  background: var(--rmg-bar-color);
+}
+
+/* ---- Tinted bars of the soft theme -------------------------------------- */
+
+.rmg-gantt-chart[data-rmg-theme="soft"] {
+  --rmg-resize-handle-bg: color-mix(
+    in srgb,
+    var(--rmg-text-color) 40%,
+    transparent
+  );
+}
+
+.rmg-gantt-chart[data-rmg-theme="soft"] .rmg-task-item {
+  background: color-mix(in srgb, var(--rmg-bar-color) 17%, var(--rmg-bg-color));
+  color: color-mix(in srgb, var(--rmg-bar-color) 48%, var(--rmg-tint-base));
+}
+
+.rmg-gantt-chart.rmg-dark[data-rmg-theme="soft"] .rmg-task-item {
+  background: color-mix(in srgb, var(--rmg-bar-color) 40%, var(--rmg-bg-color));
+  color: color-mix(in srgb, var(--rmg-bar-color) 18%, var(--rmg-tint-base));
+}
+
+.rmg-gantt-chart[data-rmg-theme="soft"] .rmg-progress-bar {
+  inset: 0;
+  height: auto;
+  border-radius: calc(var(--rmg-task-border-radius) - 1px);
+  background: transparent;
+}
+
+.rmg-gantt-chart[data-rmg-theme="soft"] .rmg-progress-fill {
+  border-radius: 0;
+  background: color-mix(in srgb, var(--rmg-bar-color) 24%, transparent);
+}
+
+/* ---- Theme: soft -------------------------------------------------------- */
+
+.rmg-gantt-chart[data-rmg-theme="soft"] {
+  --rmg-bg-color: #ffffff;
+  --rmg-surface-color: #f6f5fb;
+  --rmg-text-color: #2a2540;
+  --rmg-muted-text-color: #615b7c;
+  --rmg-border-color: #e9e6f3;
+  --rmg-grid-color: #f3f1f9;
+  --rmg-weekend-color: #faf9fd;
+  --rmg-accent-color: #6a4fd8;
+  --rmg-task-color: #7c62e8;
+  --rmg-marker-color: #c2336a;
+  --rmg-dependency-color: #a79fc4;
+  --rmg-border-radius: 20px;
+  --rmg-task-border-radius: 16px;
+
+  box-shadow: 0 10px 30px rgba(74, 58, 140, 0.09);
+}
+
+.rmg-gantt-chart.rmg-dark[data-rmg-theme="soft"] {
+  --rmg-bg-color: #1a1727;
+  --rmg-surface-color: #221e33;
+  --rmg-text-color: #ece9f7;
+  --rmg-muted-text-color: #aca5c6;
+  --rmg-border-color: #332d4a;
+  --rmg-grid-color: #262138;
+  --rmg-weekend-color: #1e1a2d;
+  --rmg-accent-color: #b3a0ff;
+  --rmg-task-color: #9d87ff;
+  --rmg-marker-color: #ff8bb4;
+
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+/* ---- Theme: contrast ---------------------------------------------------- */
+
+.rmg-gantt-chart[data-rmg-theme="contrast"] {
+  --rmg-bg-color: #ffffff;
+  --rmg-surface-color: #ffffff;
+  --rmg-text-color: #000000;
+  --rmg-muted-text-color: #262626;
+  --rmg-border-color: #000000;
+  --rmg-grid-color: #a3a3a3;
+  --rmg-weekend-color: #ededed;
+  --rmg-accent-color: #0037c4;
+  --rmg-task-color: #00308f;
+  --rmg-marker-color: #b00000;
+  --rmg-critical-color: #b00000;
+  --rmg-dependency-color: #000000;
+  --rmg-progress-bg: rgba(0, 0, 0, 0.55);
+  --rmg-progress-fill: #ffffff;
+  --rmg-tooltip-bg: #000000;
+  --rmg-border-radius: 4px;
+  --rmg-task-border-radius: 2px;
+
+  border-width: 2px;
+}
+
+.rmg-gantt-chart.rmg-dark[data-rmg-theme="contrast"] {
+  --rmg-bg-color: #000000;
+  --rmg-surface-color: #000000;
+  --rmg-text-color: #ffffff;
+  --rmg-muted-text-color: #e0e0e0;
+  --rmg-border-color: #ffffff;
+  --rmg-grid-color: #5c5c5c;
+  --rmg-weekend-color: #1c1c1c;
+  --rmg-accent-color: #ffd60a;
+  --rmg-marker-color: #ff9d9d;
+  --rmg-critical-color: #ff9d9d;
+  --rmg-dependency-color: #ffffff;
+  --rmg-tooltip-bg: #ffffff;
+  --rmg-tooltip-text: #000000;
+}
+
+.rmg-gantt-chart[data-rmg-theme="contrast"] .rmg-task-item {
+  border: 2px solid var(--rmg-text-color);
+  font-weight: 700;
+}
+
+/* ---- Theme: blueprint --------------------------------------------------- */
+
+.rmg-gantt-chart[data-rmg-theme="blueprint"] {
+  --rmg-bg-color: #f3f7ff;
+  --rmg-surface-color: #f3f7ff;
+  --rmg-text-color: #123a86;
+  --rmg-muted-text-color: #3d5f9f;
+  --rmg-border-color: #9db8e8;
+  --rmg-grid-color: #d5e1f8;
+  --rmg-weekend-color: rgba(18, 58, 134, 0.045);
+  --rmg-accent-color: #1450c4;
+  --rmg-task-color: #1450c4;
+  --rmg-marker-color: #c2410c;
+  --rmg-critical-color: #c2410c;
+  --rmg-dependency-color: #1450c4;
+  --rmg-tooltip-bg: #123a86;
+  --rmg-resize-handle-bg: currentColor;
+  --rmg-border-radius: 2px;
+  --rmg-task-border-radius: 1px;
+
+  box-shadow: none;
+}
+
+.rmg-gantt-chart.rmg-dark[data-rmg-theme="blueprint"] {
+  --rmg-bg-color: #0d3272;
+  --rmg-surface-color: #0d3272;
+  --rmg-text-color: #eef4ff;
+  --rmg-muted-text-color: #b9cdf2;
+  --rmg-border-color: #5f86c9;
+  --rmg-grid-color: #1f4a93;
+  --rmg-weekend-color: rgba(255, 255, 255, 0.035);
+  --rmg-accent-color: #ffffff;
+  --rmg-task-color: #dbe8ff;
+  --rmg-marker-color: #ffb27d;
+  --rmg-critical-color: #ffb27d;
+  --rmg-dependency-color: #b9cdf2;
+  --rmg-tooltip-bg: #061d47;
+}
+
+.rmg-gantt-chart[data-rmg-theme="blueprint"] .rmg-task-item {
+  border: 1.5px solid
+    color-mix(in srgb, var(--rmg-bar-color) 78%, var(--rmg-tint-base));
+  background: var(--rmg-bg-color);
+  color: var(--rmg-text-color);
+}
+
+.rmg-gantt-chart.rmg-dark[data-rmg-theme="blueprint"]
+  :is(.rmg-task-item, .rmg-milestone-shape) {
+  border-color: color-mix(
+    in srgb,
+    var(--rmg-bar-color) 40%,
+    var(--rmg-tint-base)
+  );
+}
+
+.rmg-gantt-chart[data-rmg-theme="blueprint"] .rmg-progress-bar {
+  inset: 0;
+  height: auto;
+  border-radius: 0;
+  background: transparent;
+}
+
+.rmg-gantt-chart[data-rmg-theme="blueprint"] .rmg-progress-fill {
+  border-radius: 0;
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--rmg-bar-color) 34%, transparent) 0 1.5px,
+    transparent 1.5px 6px
+  );
+}
+
+.rmg-gantt-chart[data-rmg-theme="blueprint"] .rmg-milestone-shape {
+  border: 1.5px solid var(--rmg-bar-color);
+  border-radius: 0;
+  background: var(--rmg-bg-color);
+}
+
+/* ---- Compatibility ------------------------------------------------------ */
+
+/*
+ * Colour helpers that older versions defined globally. They now only apply
+ * inside a chart, with zero specificity, so they cannot fight with Tailwind.
+ */
+:where(.rmg-gantt-chart) :where(.bg-blue-500) {
   background-color: #3b82f6;
 }
-.bg-indigo-500 {
+:where(.rmg-gantt-chart) :where(.bg-indigo-500) {
   background-color: #6366f1;
 }
-.bg-purple-500 {
+:where(.rmg-gantt-chart) :where(.bg-purple-500) {
   background-color: #a855f7;
 }
-.bg-green-500 {
+:where(.rmg-gantt-chart) :where(.bg-green-500) {
   background-color: #22c55e;
 }
-.bg-emerald-500 {
+:where(.rmg-gantt-chart) :where(.bg-emerald-500) {
   background-color: #10b981;
 }
-.bg-amber-500 {
+:where(.rmg-gantt-chart) :where(.bg-amber-500) {
   background-color: #f59e0b;
 }
-.bg-orange-500 {
-  background-color: #f97316;
-}
-.bg-red-500 {
+:where(.rmg-gantt-chart) :where(.bg-red-500) {
   background-color: #ef4444;
 }
-.bg-teal-500 {
-  background-color: #14b8a6;
-}
-.bg-yellow-400 {
-  background-color: #facc15;
-}
-
-.bg-blue-600 {
-  background-color: #2563eb;
-}
-.bg-indigo-600 {
-  background-color: #4f46e5;
-}
-.bg-green-600 {
-  background-color: #16a34a;
-}
-.bg-emerald-600 {
-  background-color: #059669;
-}
-.bg-amber-600 {
-  background-color: #d97706;
-}
-.bg-orange-600 {
-  background-color: #ea580c;
-}
-.bg-red-600 {
-  background-color: #dc2626;
-}
-.bg-teal-600 {
-  background-color: #0d9488;
-}
-
-.text-white {
+:where(.rmg-gantt-chart) :where(.text-white) {
   color: #ffffff;
-}
-.text-gray-900 {
-  color: #111827;
-}
-
-.border-blue-700 {
-  border-color: #1d4ed8;
-}
-.border-emerald-800 {
-  border-color: #065f46;
-}
-.border-yellow-600 {
-  border-color: #ca8a04;
-}
-
-.border {
-  border-width: 1px;
-  border-style: solid;
-}
-
-.truncate {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }

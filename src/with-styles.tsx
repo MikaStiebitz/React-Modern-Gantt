@@ -1,21 +1,8 @@
-import React from "react";
-import { GanttChartProps } from "./types";
-import { GanttChart } from "./components/core";
-
-// Import CSS directly to ensure it's bundled with the component
-import "./styles/gantt.css";
+import GanttChart from "./components/core/GanttChart";
 
 /**
- * GanttChartWithStyles - A fully styled component with no external dependencies
- * Use this component for a zero-configuration experience.
- *
- * Die Styling ist bereits enthalten und muss nicht separat importiert werden.
- * Der `darkMode` Parameter wird automatisch berücksichtigt.
+ * Older name of `GanttChart`, kept so that existing imports keep working.
+ * The stylesheet has always been a separate import: `react-modern-gantt/styles.css`.
  */
-const GanttChartWithStyles: React.FC<GanttChartProps> = (props) => {
-  // Wir leiten alle Props einfach weiter an die GanttChart-Komponente
-  return <GanttChart {...props} />;
-};
-
-export { GanttChartWithStyles };
-export default GanttChartWithStyles;
+export { GanttChart as GanttChartWithStyles };
+export default GanttChart;

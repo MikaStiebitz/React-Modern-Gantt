@@ -1111,7 +1111,8 @@ button.rmg-lane-name:hover {
 .rmg-dependency-links {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  /* Behind the bars. Otherwise the lines cover names and resize handles. */
+  z-index: 0;
   width: 100%;
   height: 100%;
   overflow: visible;

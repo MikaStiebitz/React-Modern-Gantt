@@ -4,6 +4,9 @@ import type { ExportOptions } from "../types/export";
 const MODERN_COLOR =
   /\b(?:color|oklch|oklab|lch|lab|color-mix)\((?:[^()]|\([^()]*\))*\)/g;
 
+const SRGB_COLOR =
+  /^color\(srgb ([-\d.e]+) ([-\d.e]+) ([-\d.e]+)(?: \/ ([\d.e-]+))?\)$/;
+
 /** Browsers refuse to draw canvases beyond roughly these sizes. */
 const MAX_SIDE = 16_000;
 const MAX_AREA = 200_000_000;
@@ -16,6 +19,14 @@ function createColorConverter(): (value: string) => string {
   const cache = new Map<string, string>();
 
   const convert = (color: string) => {
+    // Read directly: a canvas loses the colour of nearly transparent pixels.
+    const srgb = SRGB_COLOR.exec(color);
+    if (srgb) {
+      const [r, g, b] = srgb
+        .slice(1, 4)
+        .map((part) => Math.round(Math.min(1, Math.max(0, +part)) * 255));
+      return `rgba(${r}, ${g}, ${b}, ${srgb[4] ?? 1})`;
+    }
     if (!context) return "transparent";
     let result = cache.get(color);
     if (result === undefined) {
@@ -87,12 +98,23 @@ function prepareClone(
     const width = (list?.offsetWidth ?? 0) + (timeline?.offsetWidth ?? 0);
     root.style.width = `${width + options.padding * 2 + 2}px`;
   }
-  // html2canvas applies the CSS rotation of an SVG twice.
+  // html2canvas cannot rotate the arrow of an open group. Draw it downwards.
   root
     .querySelectorAll<HTMLElement>('.rmg-tree-toggle[aria-expanded="true"] svg')
     .forEach((svg) => {
       svg.style.transform = "none";
-      svg.firstElementChild?.setAttribute("transform", "rotate(90 8 8)");
+      const arrow = svg.firstElementChild;
+      // The copied styles contain the old shape and would win.
+      arrow?.removeAttribute("style");
+      arrow?.setAttribute("d", "M4 6l4 4 4-4");
+    });
+  // The layer behind a glass chart was copied with its size on the screen.
+  root
+    .querySelectorAll<HTMLElement>(":scope > html2canvaspseudoelement")
+    .forEach((layer) => {
+      layer.style.inset = "0";
+      layer.style.width = layer.style.height = "auto";
+      layer.style.borderRadius = "0";
     });
   root.style.maxWidth = "none";
   root.style.padding = `${options.padding}px`;
@@ -112,6 +134,7 @@ function prepareClone(
   ];
   // Read everything first: writing in between would force a new layout each time.
   const changes: [HTMLElement, string, string][] = [];
+  const shortened: [HTMLElement, string][] = [];
   elements.forEach((element) => {
     const computed = view.getComputedStyle(element);
     COLOR_PROPERTIES.forEach((property) => {
@@ -119,12 +142,28 @@ function prepareClone(
       const converted = convert(value);
       if (converted !== value) changes.push([element, property, converted]);
     });
+    // html2canvas cuts long names off without the dots at the end.
+    const { scrollWidth, clientWidth, childElementCount } = element;
+    if (
+      computed.textOverflow === "ellipsis" &&
+      childElementCount === 0 &&
+      scrollWidth > clientWidth
+    ) {
+      const text = element.textContent ?? "";
+      const fitting = Math.floor((text.length * clientWidth) / scrollWidth) - 1;
+      shortened.push([element, `${text.slice(0, Math.max(1, fitting))}…`]);
+    }
+    // html2canvas fills the whole element with inner shadows.
+    if (computed.boxShadow.includes("inset")) {
+      changes.push([element, "box-shadow", "none"]);
+    }
   });
   elements.forEach((element) => {
     element.style.transition = "none";
     element.style.animation = "none";
     element.style.backdropFilter = "none";
   });
+  shortened.forEach(([element, text]) => (element.textContent = text));
   changes.forEach(([element, property, value]) =>
     element.style.setProperty(property, value),
   );
@@ -137,6 +176,12 @@ export async function loadHtml2Canvas() {
   } catch {
     return null;
   }
+}
+
+/** The background of the chart, or paper behind a translucent theme. */
+export function getPaperColor(chart: Element | null, isDark: boolean): string {
+  const own = chart ? getComputedStyle(chart).backgroundColor : "";
+  return own.startsWith("rgb(") ? own : isDark ? "#16181d" : "#ffffff";
 }
 
 /** Draws the chart element onto a canvas. */

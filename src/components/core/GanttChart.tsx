@@ -52,6 +52,7 @@ import { useTaskDrag, type DragPreview } from "../../hooks/useTaskDrag";
 import { useTimeline } from "../../hooks/useTimeline";
 import { useVerticalWindow } from "../../hooks/useVerticalWindow";
 import { ExportService } from "../../services/ExportService";
+import { getPaperColor } from "../../services/exportImage";
 import { themeToCssVariables } from "../../themes";
 import {
   ViewMode,
@@ -651,7 +652,7 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
         ...options,
         backgroundColor:
           options?.backgroundColor ??
-          (latestRef.current.isDark ? "#1f2937" : "#ffffff"),
+          getPaperColor(rootRef.current, latestRef.current.isDark),
       });
 
       return {

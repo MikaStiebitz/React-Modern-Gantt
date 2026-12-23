@@ -57,7 +57,7 @@ export type GanttOperation =
 
 export interface ApplyOptions {
   /** Moves tasks later when an operation breaks a dependency. Default: false */
-  autoSchedule?: boolean;
+  autoSchedule?: boolean | "push";
 }
 
 export interface OperationResult {

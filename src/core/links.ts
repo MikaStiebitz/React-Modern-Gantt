@@ -152,12 +152,11 @@ export function routeLink(
   }
   // Turn off early, so that the line stays clear of a name next to the bar.
   const space = from.side === "end" ? to.x - from.x : from.x - to.x;
+  if (space > 0 && Math.abs(from.y - to.y) < 1) return [first, last];
   if (space >= 10) {
     const turn = Math.min(GAP, space / 2);
     const x = from.x + (from.side === "end" ? turn : -turn);
-    return Math.abs(from.y - to.y) < 1
-      ? [first, last]
-      : [first, [x, from.y], [x, to.y], last];
+    return [first, [x, from.y], [x, to.y], last];
   }
   const { top } = to;
   if (
@@ -181,6 +180,9 @@ export function routeLink(
   ];
 }
 
+/** From the middle of a milestone to the tip of its diamond, as drawn in CSS. */
+const MILESTONE_TIP = 10;
+
 export function computeLinkPaths(
   links: readonly ResolvedLink[],
   layouts: readonly GroupLayout[],
@@ -194,12 +196,12 @@ export function computeLinkPaths(
   for (const layout of layouts) {
     for (const box of layout.boxes) {
       // A milestone is a diamond around the middle of its box.
-      const half = box.height / 2;
+      const half = box.task.milestone ? MILESTONE_TIP : box.height / 2;
       const centre = box.x + box.width / 2;
       boxes.set(box.task.id, {
         left: box.task.milestone ? centre - half : box.x,
         right: box.task.milestone ? centre + half : box.x + box.width,
-        y: offset + box.top + half,
+        y: offset + box.top + box.height / 2,
         top: { inset: box.task.milestone ? half : 9, halfHeight: half },
       });
     }

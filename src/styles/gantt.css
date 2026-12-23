@@ -73,7 +73,8 @@
   --rmg-task-border-radius: 7px;
 }
 
-.rmg-dark {
+/* Parts inside a dark chart keep the colours of its theme. */
+.rmg-dark:where(:not(.rmg-gantt-chart *)) {
   --rmg-bg-color: #14181f;
   --rmg-surface-color: #14181f;
   --rmg-text-color: #e7eaf0;
@@ -316,6 +317,7 @@
   display: flex;
   flex-shrink: 0;
   align-items: flex-end;
+  gap: 6px;
   height: var(--rmg-header-height);
   padding: 9px 14px;
   border-bottom: 1px solid var(--rmg-border-color);
@@ -400,6 +402,7 @@
 }
 
 .rmg-task-list-header .rmg-list-cell {
+  font-size: inherit;
   font-weight: 600;
 }
 
@@ -524,7 +527,7 @@
 }
 
 .rmg-timeline-weekday {
-  opacity: 0.65;
+  font-weight: 400;
 }
 
 .rmg-timeline-header-higher .rmg-timeline-unit {
@@ -549,11 +552,15 @@
 }
 
 /* Today is marked where people look for dates: in the header. */
-.rmg-timeline-unit-current,
-.rmg-timeline-unit-current .rmg-timeline-weekday {
+.rmg-timeline-unit-current {
   color: var(--rmg-marker-color);
   font-weight: 650;
   opacity: 1;
+}
+
+/* The highlighted day needs the space of the letter next to it. */
+.rmg-timeline-unit-current .rmg-timeline-weekday {
+  display: none;
 }
 
 .rmg-timeline-unit-current .rmg-timeline-unit-label {
@@ -703,10 +710,13 @@
   pointer-events: auto;
 }
 
+/* The background keeps grid lines and markers out of the text. */
 .rmg-lane-name {
-  padding: 0;
+  margin-left: -5px;
+  padding: 1px 5px;
   border: 0;
-  background: none;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--rmg-bg-color) 85%, transparent);
   color: var(--rmg-text-color);
   font: inherit;
   font-weight: 650;
@@ -787,7 +797,13 @@ button.rmg-lane-name:hover {
 .rmg-milestone[data-movable="true"],
 .rmg-task-item-custom[data-movable="true"] {
   cursor: grab;
-  touch-action: pan-y;
+}
+
+/* A selected task follows the finger at once. Others are held first. */
+.rmg-task-item[aria-pressed="true"],
+.rmg-milestone[aria-pressed="true"],
+.rmg-task-item-custom[aria-pressed="true"] {
+  touch-action: none;
 }
 
 .rmg-task-item:hover {
@@ -922,7 +938,6 @@ button.rmg-lane-name:hover {
   z-index: 3;
   width: min(10px, 35%);
   cursor: ew-resize;
-  touch-action: none;
 }
 
 .rmg-resize-handle::after {
@@ -985,7 +1000,6 @@ button.rmg-lane-name:hover {
   box-shadow: 0 1px 3px var(--rmg-shadow-drag);
   cursor: ew-resize;
   opacity: 0;
-  touch-action: none;
   transition: opacity 150ms ease;
 }
 
@@ -1364,7 +1378,13 @@ button.rmg-lane-name:hover {
 
 @media (pointer: coarse) {
   .rmg-resize-handle {
-    width: min(18px, 35%);
+    width: min(22px, 35%);
+  }
+
+  /* Tap a task first, then its handles can be used. */
+  .rmg-task-item:not([aria-pressed="true"])
+    :is(.rmg-resize-handle, .rmg-progress-handle, .rmg-link-dot) {
+    pointer-events: none;
   }
 
   .rmg-view-mode-button,
@@ -1457,7 +1477,133 @@ button.rmg-lane-name:hover {
 
 /* ---- Theme: glass ------------------------------------------------------- */
 
+/* Frosted glass without a colour of its own. It softens what is behind it. */
 .rmg-gantt-chart[data-rmg-theme="glass"] {
+  --rmg-bg-color: rgba(228, 232, 238, 0.42);
+  --rmg-surface-color: rgba(255, 255, 255, 0.56);
+  --rmg-text-color: #1b2028;
+  --rmg-muted-text-color: #4a525f;
+  --rmg-border-color: rgba(30, 40, 56, 0.1);
+  --rmg-grid-color: rgba(30, 40, 56, 0.05);
+  --rmg-weekend-color: rgba(30, 40, 56, 0.028);
+  --rmg-control-color: rgba(30, 40, 56, 0.07);
+  --rmg-control-active-color: rgba(255, 255, 255, 0.92);
+  --rmg-accent-color: #2c3542;
+  --rmg-marker-color: #2c3542;
+  --rmg-task-color: #8b95a3;
+  --rmg-dependency-color: #7d8794;
+  --rmg-resize-handle-bg: rgba(27, 32, 40, 0.38);
+  --rmg-tooltip-bg: rgba(27, 32, 40, 0.94);
+  --rmg-border-radius: 20px;
+  --rmg-task-border-radius: 10px;
+  --rmg-glass-pane: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.78),
+    rgba(238, 241, 245, 0.62) 45%,
+    rgba(224, 229, 236, 0.66)
+  );
+  --rmg-glass-label: rgba(238, 241, 245, 0.88);
+
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 0 0 1px rgba(30, 40, 56, 0.07),
+    0 22px 48px -22px rgba(30, 40, 56, 0.3);
+}
+
+.rmg-gantt-chart.rmg-dark[data-rmg-theme="glass"] {
+  --rmg-bg-color: rgba(28, 31, 36, 0.4);
+  --rmg-surface-color: rgba(52, 56, 63, 0.5);
+  --rmg-text-color: #f3f5f8;
+  --rmg-muted-text-color: #d0d5dd;
+  --rmg-border-color: rgba(255, 255, 255, 0.11);
+  --rmg-grid-color: rgba(255, 255, 255, 0.05);
+  --rmg-weekend-color: rgba(255, 255, 255, 0.022);
+  --rmg-control-color: rgba(255, 255, 255, 0.08);
+  --rmg-control-active-color: rgba(255, 255, 255, 0.19);
+  --rmg-accent-color: #e8ecf2;
+  --rmg-marker-color: #e8ecf2;
+  --rmg-task-color: #a3acb9;
+  --rmg-dependency-color: #8f98a6;
+  --rmg-resize-handle-bg: rgba(255, 255, 255, 0.42);
+  --rmg-glass-pane: linear-gradient(
+    165deg,
+    rgba(66, 71, 79, 0.72),
+    rgba(38, 41, 47, 0.74) 45%,
+    rgba(28, 31, 36, 0.78)
+  );
+  --rmg-glass-label: rgba(38, 41, 47, 0.88);
+
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 22px 48px -22px rgba(0, 0, 0, 0.75);
+}
+
+/* The blur is on its own layer: on the chart it would trap the tooltips. */
+.rmg-gantt-chart[data-rmg-theme="glass"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--rmg-glass-pane);
+  backdrop-filter: blur(28px) saturate(1.15);
+  -webkit-backdrop-filter: blur(28px) saturate(1.15);
+}
+
+.rmg-gantt-chart[data-rmg-theme="glass"]
+  :is(.rmg-task-list, .rmg-timeline, .rmg-task-list-header) {
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+/* Milky bars with light on the upper edge. A task colour only tints them. */
+.rmg-gantt-chart[data-rmg-theme="glass"] .rmg-task-item {
+  border-color: rgba(255, 255, 255, 0.95);
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.85),
+      rgba(255, 255, 255, 0.25) 52%,
+      rgba(255, 255, 255, 0.42)
+    ),
+    color-mix(in srgb, var(--rmg-bar-color) 20%, rgba(255, 255, 255, 0.78));
+  color: color-mix(in srgb, var(--rmg-bar-color) 22%, #12161d);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 0 0 1px rgba(30, 40, 56, 0.09),
+    0 5px 14px -6px rgba(30, 40, 56, 0.32);
+}
+
+.rmg-gantt-chart.rmg-dark[data-rmg-theme="glass"] .rmg-task-item {
+  border-color: rgba(255, 255, 255, 0.2);
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.17),
+      rgba(255, 255, 255, 0.03) 52%,
+      rgba(255, 255, 255, 0.07)
+    ),
+    color-mix(in srgb, var(--rmg-bar-color) 22%, rgba(70, 75, 84, 0.72));
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 6px 16px -6px rgba(0, 0, 0, 0.6);
+}
+
+.rmg-gantt-chart[data-rmg-theme="glass"] .rmg-progress-fill {
+  border-radius: 0;
+  background: color-mix(in srgb, var(--rmg-bar-color) 24%, transparent);
+}
+
+.rmg-gantt-chart.rmg-dark[data-rmg-theme="glass"] .rmg-progress-fill {
+  background: color-mix(in srgb, var(--rmg-bar-color) 34%, transparent);
+}
+
+/* ---- Theme: aurora ------------------------------------------------------ */
+
+.rmg-gantt-chart[data-rmg-theme="aurora"] {
   --rmg-bg-color: rgba(255, 255, 255, 0.44);
   --rmg-surface-color: rgba(255, 255, 255, 0.5);
   --rmg-text-color: #131a33;
@@ -1489,11 +1635,11 @@ button.rmg-lane-name:hover {
     0 24px 56px -20px rgba(38, 52, 110, 0.32);
 }
 
-.rmg-gantt-chart.rmg-dark[data-rmg-theme="glass"] {
+.rmg-gantt-chart.rmg-dark[data-rmg-theme="aurora"] {
   --rmg-bg-color: rgba(11, 14, 32, 0.42);
   --rmg-surface-color: rgba(15, 19, 42, 0.5);
   --rmg-text-color: #f1f3ff;
-  --rmg-muted-text-color: #b9c1e2;
+  --rmg-muted-text-color: #ccd3ee;
   --rmg-border-color: rgba(255, 255, 255, 0.12);
   --rmg-grid-color: rgba(255, 255, 255, 0.055);
   --rmg-weekend-color: rgba(255, 255, 255, 0.028);
@@ -1512,28 +1658,40 @@ button.rmg-lane-name:hover {
     0 24px 56px -20px rgba(0, 0, 0, 0.7);
 }
 
-/* The colours behind the glass. */
-.rmg-gantt-chart[data-rmg-theme="glass"]::before {
+/* The light behind the glass. */
+.rmg-gantt-chart[data-rmg-theme="aurora"]::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   border-radius: inherit;
   background:
-    radial-gradient(45% 75% at 12% 8%, var(--rmg-glass-a), transparent 72%),
-    radial-gradient(42% 80% at 88% 18%, var(--rmg-glass-b), transparent 72%),
-    radial-gradient(60% 70% at 58% 108%, var(--rmg-glass-c), transparent 72%),
+    radial-gradient(
+      45% 75% at 12% 8%,
+      var(--rmg-glass-a),
+      color-mix(in srgb, var(--rmg-glass-a) 1%, transparent) 72%
+    ),
+    radial-gradient(
+      42% 80% at 88% 18%,
+      var(--rmg-glass-b),
+      color-mix(in srgb, var(--rmg-glass-b) 1%, transparent) 72%
+    ),
+    radial-gradient(
+      60% 70% at 58% 108%,
+      var(--rmg-glass-c),
+      color-mix(in srgb, var(--rmg-glass-c) 1%, transparent) 72%
+    ),
     var(--rmg-glass-base);
 }
 
-.rmg-gantt-chart[data-rmg-theme="glass"]
+.rmg-gantt-chart[data-rmg-theme="aurora"]
   :is(.rmg-task-list, .rmg-timeline, .rmg-task-list-header) {
   backdrop-filter: blur(20px) saturate(1.4);
   -webkit-backdrop-filter: blur(20px) saturate(1.4);
 }
 
 /* Bars are tinted glass: light from above, and the colour shines through. */
-.rmg-gantt-chart[data-rmg-theme="glass"] .rmg-task-item {
+.rmg-gantt-chart[data-rmg-theme="aurora"] .rmg-task-item {
   border-color: color-mix(in srgb, var(--rmg-bar-color) 42%, #ffffff);
   background:
     linear-gradient(
@@ -1548,7 +1706,7 @@ button.rmg-lane-name:hover {
     0 6px 16px -8px color-mix(in srgb, var(--rmg-bar-color) 70%, transparent);
 }
 
-.rmg-gantt-chart.rmg-dark[data-rmg-theme="glass"] .rmg-task-item {
+.rmg-gantt-chart.rmg-dark[data-rmg-theme="aurora"] .rmg-task-item {
   border-color: color-mix(in srgb, var(--rmg-bar-color) 55%, #ffffff);
   background:
     linear-gradient(
@@ -1563,20 +1721,26 @@ button.rmg-lane-name:hover {
     0 8px 22px -8px color-mix(in srgb, var(--rmg-bar-color) 80%, transparent);
 }
 
-.rmg-gantt-chart[data-rmg-theme="glass"] .rmg-progress-bar {
+.rmg-gantt-chart:is([data-rmg-theme="glass"], [data-rmg-theme="aurora"])
+  .rmg-progress-bar {
   inset: 0;
   height: auto;
   border-radius: calc(var(--rmg-task-border-radius) - 1px);
   background: transparent;
 }
 
-.rmg-gantt-chart[data-rmg-theme="glass"] .rmg-progress-fill {
+.rmg-gantt-chart[data-rmg-theme="aurora"] .rmg-progress-fill {
   border-radius: 0;
   background: color-mix(in srgb, var(--rmg-bar-color) 26%, transparent);
 }
 
-.rmg-gantt-chart.rmg-dark[data-rmg-theme="glass"] .rmg-progress-fill {
+.rmg-gantt-chart.rmg-dark[data-rmg-theme="aurora"] .rmg-progress-fill {
   background: color-mix(in srgb, var(--rmg-bar-color) 60%, transparent);
+}
+
+.rmg-gantt-chart:is([data-rmg-theme="glass"], [data-rmg-theme="aurora"])
+  .rmg-lane-name {
+  background: var(--rmg-glass-label, none);
 }
 
 /* ---- Theme: minimal ----------------------------------------------------- */
@@ -1753,6 +1917,7 @@ button.rmg-lane-name:hover {
 }
 
 .rmg-gantt-chart.rmg-dark[data-rmg-theme="contrast"] {
+  --rmg-control-active-color: #3d3d3d;
   --rmg-bg-color: #000000;
   --rmg-surface-color: #000000;
   --rmg-text-color: #ffffff;
@@ -1797,6 +1962,7 @@ button.rmg-lane-name:hover {
 }
 
 .rmg-gantt-chart.rmg-dark[data-rmg-theme="blueprint"] {
+  --rmg-control-active-color: #2a4c8f;
   --rmg-bg-color: #0d3272;
   --rmg-surface-color: #0d3272;
   --rmg-text-color: #eef4ff;
@@ -1838,10 +2004,11 @@ button.rmg-lane-name:hover {
 .rmg-gantt-chart[data-rmg-theme="blueprint"] .rmg-progress-fill {
   border-radius: 0;
   background: repeating-linear-gradient(
-    -45deg,
-    color-mix(in srgb, var(--rmg-bar-color) 34%, transparent) 0 1.5px,
-    transparent 1.5px 6px
-  );
+      -45deg,
+      color-mix(in srgb, var(--rmg-bar-color) 26%, transparent) 0 1.5px,
+      transparent 1.5px 6px
+    )
+    color-mix(in srgb, var(--rmg-bar-color) 13%, transparent);
 }
 
 .rmg-gantt-chart[data-rmg-theme="blueprint"] .rmg-milestone-shape {

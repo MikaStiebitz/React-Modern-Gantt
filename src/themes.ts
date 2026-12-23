@@ -172,6 +172,7 @@ const TOKEN_VARIABLES: Record<keyof GanttThemeTokens, string> = {
 export const GANTT_THEME_NAMES = [
   "default",
   "glass",
+  "aurora",
   "minimal",
   "soft",
   "contrast",

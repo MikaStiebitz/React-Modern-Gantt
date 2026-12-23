@@ -53,7 +53,7 @@ Data and time
 - `minuteStep`: minutes per column in the minute view
 - `weekStartsOn`: 0 (Sunday) to 6
 - `endDateMode`: "auto" | "inclusive" | "exclusive", for end dates at midnight
-- `locale`: date-fns locale or language code
+- `locale`: a locale from `date-fns/locale`
 
 Layout
 - `title`, `headerLabel`
@@ -73,7 +73,7 @@ Layout
 - `emptyState`
 
 Look
-- `theme`: "default" | "glass" | "minimal" | "soft" | "contrast" | "blueprint", or an object of tokens
+- `theme`: "default" | "glass" | "aurora" | "minimal" | "soft" | "contrast" | "blueprint", or an object of tokens
 - `colorMode`: "light" | "dark" | "system"
 - `darkMode`: older name for `colorMode="dark"`
 - `styles`: class names for container, title, header, taskList, timeline, todayMarker, taskRow, taskItem, tooltip

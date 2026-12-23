@@ -147,6 +147,44 @@ test("selected tasks move together", async () => {
   expect(groups[1].tasks[1].startDate).toEqual(october(12));
 });
 
+test("a finger scrolls across a task, and moves it after holding", () => {
+  vi.useFakeTimers();
+  const onTaskUpdate = vi.fn();
+  render(<GanttChart {...base} onTaskUpdate={onTaskUpdate} />);
+  const touch = (
+    type: "pointerDown" | "pointerMove" | "pointerUp",
+    x: number,
+  ) =>
+    fireEvent[type](type === "pointerDown" ? bar("one-1") : window, {
+      clientX: x,
+      clientY: 10,
+      pointerId: 5,
+      pointerType: "touch",
+      button: 0,
+    });
+
+  touch("pointerDown", 500);
+  touch("pointerMove", 550);
+  touch("pointerUp", 600);
+  expect(onTaskUpdate).not.toHaveBeenCalled();
+
+  touch("pointerDown", 500);
+  act(() => void vi.advanceTimersByTime(400));
+  touch("pointerMove", 550);
+  touch("pointerUp", 550);
+  expect(onTaskUpdate).toHaveBeenCalledTimes(1);
+  expect(onTaskUpdate.mock.calls[0][1].startDate).toEqual(october(6));
+  act(() => void vi.runOnlyPendingTimers());
+
+  // Selected tasks follow at once.
+  fireEvent.click(bar("one-1"));
+  touch("pointerDown", 550);
+  touch("pointerMove", 600);
+  touch("pointerUp", 600);
+  expect(onTaskUpdate).toHaveBeenCalledTimes(2);
+  vi.useRealTimers();
+});
+
 test("the tooltip appears on hover and on focus", () => {
   render(<GanttChart {...base} showProgress />);
   fireEvent.mouseEnter(bar("one-1"));
@@ -302,4 +340,24 @@ test("the ref exports, and says what is missing without the packages", async () 
   expect(url).toBe("data:image/jpeg;base64,x");
   expect(blob!.type).toBe("image/png");
   vi.doUnmock("html2canvas");
+});
+
+test("an app can refuse a change by handing back its own tasks", () => {
+  const Strict = () => {
+    const [tasks, setTasks] = React.useState(plan);
+    return (
+      <GanttChart
+        {...base}
+        tasks={tasks}
+        onTasksChange={() => setTasks([...tasks])}
+      />
+    );
+  };
+  render(<Strict />);
+  const before = bar("one-1").style.left;
+  press(bar("one-1"), 420);
+  move(480);
+  move(520);
+  release(520);
+  expect(bar("one-1").style.left).toBe(before);
 });

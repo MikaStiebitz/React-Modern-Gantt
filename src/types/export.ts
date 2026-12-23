@@ -87,8 +87,8 @@ export interface ExportOptions {
   scale?: number;
 
   /**
-   * Background color for the exported image
-   * @default '#ffffff'
+   * Background color for the exported image. The default is the background of
+   * the theme.
    */
   backgroundColor?: string;
 

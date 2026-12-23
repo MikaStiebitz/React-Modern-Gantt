@@ -94,6 +94,10 @@ function floorToStep(origin: Date, date: Date, snap: SnapStep): Date {
   return nearest > date ? addSteps(origin, steps - 1, snap) : nearest;
 }
 
+/** How long a finger has to rest on a task before it can be dragged. */
+const HOLD_MS = 280;
+/** A finger that moves further than this in the meantime wants to scroll. */
+const HOLD_TOLERANCE = 8;
 const EDGE_SIZE = 48;
 const EDGE_SPEED = 1_100; // pixels per second at the very edge
 
@@ -102,6 +106,9 @@ const EDGE_SPEED = 1_100; // pixels per second at the very edge
  *
  * Listeners live on the window for the duration of one gesture, so a drag
  * survives leaving the row, the chart and even the browser window.
+ *
+ * With a finger, swiping always scrolls. A task is picked up by holding it, or
+ * right away once it is selected.
  */
 export function useTaskDrag(options: UseTaskDragOptions) {
   const latestRef = useLatest(options);
@@ -271,8 +278,18 @@ export function useTaskDrag(options: UseTaskDragOptions) {
       >,
     ) => {
       finish(false);
-      const { pointerId } = event;
+      const { pointerId, pointerType } = event;
+      const isTouch = pointerType === "touch" || pointerType === "pen";
+      const isSelected = event.currentTarget.closest('[aria-pressed="true"]');
 
+      let holdTimer = 0;
+      const activate = () => {
+        const current = session.current;
+        if (!current) return;
+        holdTimer = 0;
+        current.active = true;
+        frame = requestAnimationFrame(autoScroll);
+      };
       const onMove = (move: PointerEvent) => {
         const current = session.current;
         if (!current || move.pointerId !== pointerId) return;
@@ -283,9 +300,12 @@ export function useTaskDrag(options: UseTaskDragOptions) {
             move.clientX - current.startX,
             move.clientY - current.startY,
           );
+          if (holdTimer) {
+            if (distance > HOLD_TOLERANCE) finish(false);
+            return;
+          }
           if (distance < Math.max(1, latestRef.current.threshold)) return;
-          current.active = true;
-          frame = requestAnimationFrame(autoScroll);
+          activate();
         }
         update();
       };
@@ -298,6 +318,10 @@ export function useTaskDrag(options: UseTaskDragOptions) {
       };
       const onCancel = (cancel: PointerEvent) => {
         if (cancel.pointerId === pointerId) finish(false);
+      };
+      // Holding a finger would open the menu of the browser.
+      const onContextMenu = (menu: Event) => {
+        if (isTouch) menu.preventDefault();
       };
       const onKey = (key: KeyboardEvent) => {
         if (key.key !== "Escape" || !session.current?.active) return;
@@ -363,6 +387,7 @@ export function useTaskDrag(options: UseTaskDragOptions) {
       window.addEventListener("pointerup", onUp);
       window.addEventListener("pointercancel", onCancel);
       window.addEventListener("keydown", onKey, true);
+      window.addEventListener("contextmenu", onContextMenu);
       window.addEventListener("scroll", update, {
         capture: true,
         passive: true,
@@ -380,6 +405,8 @@ export function useTaskDrag(options: UseTaskDragOptions) {
         link: null,
         cleanup: () => {
           cancelAnimationFrame(frame);
+          window.clearTimeout(holdTimer);
+          window.removeEventListener("contextmenu", onContextMenu);
           window.removeEventListener("pointermove", onMove);
           window.removeEventListener("pointerup", onUp);
           window.removeEventListener("pointercancel", onCancel);
@@ -388,6 +415,12 @@ export function useTaskDrag(options: UseTaskDragOptions) {
           if (wasScrolling) latestRef.current.onAutoScroll?.(false);
         },
       };
+      if (isTouch && !isSelected) {
+        holdTimer = window.setTimeout(() => {
+          activate();
+          update();
+        }, HOLD_MS);
+      }
     },
     [finish, latestRef, update],
   );
@@ -439,6 +472,19 @@ export function useTaskDrag(options: UseTaskDragOptions) {
   useIsomorphicLayoutEffect(() => {
     if (session.current?.active) update();
   }, [scale, update]);
+
+  // Keeps the browser from scrolling once a finger drags a task. The listener
+  // has to exist before the touch starts, or Safari ignores it.
+  const { scrollRef } = options;
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const onTouchMove = (event: TouchEvent) => {
+      if (session.current?.active && event.cancelable) event.preventDefault();
+    };
+    element.addEventListener("touchmove", onTouchMove, { passive: false });
+    return () => element.removeEventListener("touchmove", onTouchMove);
+  }, [scrollRef]);
 
   useEffect(
     () => () => {

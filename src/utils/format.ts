@@ -34,10 +34,12 @@ export function formatUnit(
 }
 
 /** Label of the upper header row. */
+/** Text of an upper header cell. Narrow cells get a shorter one. */
 export function formatBand(
   date: Date,
   viewMode: ViewMode,
   locale?: Locale,
+  width = Infinity,
 ): string {
   switch (viewMode) {
     case ViewMode.MINUTE:
@@ -46,7 +48,11 @@ export function formatBand(
       return format(date, "EEEE d MMM", { locale });
     case ViewMode.DAY:
     case ViewMode.WEEK:
-      return format(date, "MMMM yyyy", { locale });
+      return format(
+        date,
+        width < 64 ? "MMM" : width < 120 ? "MMM yyyy" : "MMMM yyyy",
+        { locale },
+      );
     default:
       return format(date, "yyyy", { locale });
   }

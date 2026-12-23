@@ -11,7 +11,7 @@ An interactive Gantt chart for React. Drag, resize and link tasks, scroll throug
 - **Planning.** Dependencies of all four types with lag, automatic scheduling, critical path, baselines, milestones. Each of them can be switched off.
 - **Modular.** Toolbar, list, columns and dates can be moved, reordered or left out.
 - **Seven views**, from minutes to years, with infinite scroll and zoom.
-- **Six themes and six templates**, light and dark.
+- **Seven themes and six templates**, light and dark.
 - **Agent ready.** Plain JSON operations, tool definitions and a compact text form of the plan for language models.
 - Works with React 17, 18 and 19. One dependency (`date-fns`).
 
@@ -169,7 +169,7 @@ columns={[
 
 ## Themes
 
-`theme` takes `"default"`, `"glass"`, `"minimal"`, `"soft"`, `"contrast"`, `"blueprint"`, or your own tokens:
+`theme` takes `"default"`, `"glass"`, `"aurora"`, `"minimal"`, `"soft"`, `"contrast"`, `"blueprint"`, or your own tokens:
 
 ```jsx
 <GanttChart tasks={tasks} theme="glass" colorMode="system" />
@@ -195,7 +195,7 @@ Every colour and size is a CSS variable with the prefix `--rmg-`, so you can als
 | `onTaskDelete`      |          | Delete the focused task with the Delete key.            |
 | `snap`              | `"auto"` | Steps such as `{ unit: "week", step: 1 }`, or `"none"`. |
 
-Selected tasks move together (Ctrl or Cmd and click). Everything also works with the keyboard: arrows move, Shift and arrows resize, Escape cancels a drag.
+Selected tasks move together (Ctrl or Cmd and click). Everything also works with the keyboard: arrows move, Shift and arrows resize, Escape cancels a drag. On touch screens, swiping scrolls; hold a task, or tap it first, to move it.
 
 ## Infinite scroll and zoom
 

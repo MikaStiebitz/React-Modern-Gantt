@@ -99,6 +99,14 @@ test("the critical path leaves out tasks with slack", () => {
   expect([...getCriticalPath(groups)].sort()).toEqual(["a", "end", "long"]);
 });
 
+test("a free weekend does not interrupt the critical path", () => {
+  // 2 October 2026 is a Friday.
+  const weekend = plan(["a", 1, 2], ["end", 5, 6, "a"]);
+  expect(getCriticalPath(weekend)).toEqual(["a", "end"]);
+  const freeMonday = plan(["a", 1, 2], ["end", 6, 7, "a"]);
+  expect(getCriticalPath(freeMonday)).toEqual(["end"]);
+});
+
 test("a very long chain does not overflow the stack", () => {
   const tasks = Array.from({ length: 5000 }, (_, i) => ({
     id: `t${i}`,

@@ -80,7 +80,7 @@ const TimelineHeader: React.FC<TimelineHeaderProps> = ({
               data-rmg-component="timeline-unit-higher"
             >
               <span className="rmg-timeline-band-label">
-                {formatBand(band.start, viewMode, locale)}
+                {formatBand(band.start, viewMode, locale, band.width)}
               </span>
             </div>
           ))}

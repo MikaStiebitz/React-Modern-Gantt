@@ -55,6 +55,30 @@ describe("time scale", () => {
     expect(scale.dateToX(new Date(2026, 9, 26)) - x).toBeCloseTo(40, 6);
   });
 
+  test.each([ViewMode.HOUR, ViewMode.DAY, ViewMode.WEEK])(
+    "every half hour around a clock change has its own place in the %s view",
+    (viewMode) => {
+      const scale = createTimeScale({
+        viewMode,
+        start: new Date(2026, 2, 23),
+        end: new Date(2026, 10, 9),
+        unitWidth: 960,
+      });
+      for (const day of [new Date(2026, 2, 28), new Date(2026, 9, 24)]) {
+        let last = -Infinity;
+        for (let i = 0; i < 144; i++) {
+          const date = new Date(day.getTime() + i * 1_800_000);
+          const x = scale.dateToX(date);
+          expect(x).toBeGreaterThan(last);
+          expect(
+            Math.abs(scale.xToDate(x).getTime() - date.getTime()),
+          ).toBeLessThanOrEqual(1);
+          last = x;
+        }
+      }
+    },
+  );
+
   test("adding columns shifts every date by the same amount", () => {
     const before = scaleFor(ViewMode.WEEK);
     const after = createTimeScale({

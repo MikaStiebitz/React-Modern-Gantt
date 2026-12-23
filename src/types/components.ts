@@ -152,7 +152,7 @@ export interface GanttChartProps {
   locale?: string | Locale;
   styles?: GanttStyles;
   /**
-   * A built-in theme (`"glass"`, `"minimal"`, `"soft"`, `"contrast"`,
+   * A built-in theme (`"glass"`, `"aurora"`, `"minimal"`, `"soft"`, `"contrast"`,
    * `"blueprint"`), or an object with your own design tokens.
    */
   theme?: GanttThemeName | Partial<GanttThemeTokens>;

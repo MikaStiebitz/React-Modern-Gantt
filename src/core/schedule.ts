@@ -164,9 +164,20 @@ export function createsCycle(
   );
 }
 
+/** Milliseconds of Saturdays and Sundays between two wall times. */
+function weekendTime(from: number, to: number): number {
+  let total = 0;
+  for (let day = Math.floor(from / DAY_MS) * DAY_MS; day < to; day += DAY_MS) {
+    if (new Date(day).getUTCDay() % 6 !== 0) continue;
+    total += Math.min(to, day + DAY_MS) - Math.max(from, day);
+  }
+  return total;
+}
+
 /**
  * Ids of the tasks that decide the end of the project: delaying any of them
- * delays the last task. Needs dependencies; without links the result is empty.
+ * delays the last task. A free weekend between two tasks does not count as
+ * room to move. Needs dependencies; without links the result is empty.
  */
 export function getCriticalPath(
   groups: readonly TaskGroup[],
@@ -215,14 +226,14 @@ export function getCriticalPath(
     let least = projectEnd - own.end;
     outgoing.get(id)?.forEach(({ to, type = "FS", lag = 0 }) => {
       const target = spans.get(to)!;
-      const gap =
-        (type[1] === "S" ? target.start : target.end) -
-        (type[0] === "F" ? own.end : own.start) -
-        lag * DAY_MS;
+      const from =
+        (type[0] === "F" ? own.end : own.start) + Math.round(lag * DAY_MS);
+      const until = type[1] === "S" ? target.start : target.end;
+      const gap = until - from - weekendTime(from, until);
       least = Math.min(least, Math.max(0, gap) + slack.get(to)!);
     });
     slack.set(id, least);
-    // Less than a day of slack counts as none.
+    // Less than a weekday of slack counts as none.
     if (least < DAY_MS) critical.add(id);
   }
   return [...critical].reverse();

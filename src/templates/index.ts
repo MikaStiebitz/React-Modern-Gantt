@@ -184,7 +184,8 @@ function shifts(now: Date): TemplateProps {
     viewModes: [ViewMode.HOUR, ViewMode.DAY],
     allowRegroup: true,
     snap: { unit: "minute", step: 30 },
-    startDate: today,
+    // Outside of working hours the chart opens at the first shift.
+    startDate: at(5),
     endDate: at(24),
     tasks: [
       person("nora", "Nora", "Bar", [

@@ -1,8 +1,10 @@
-import { Task, ViewMode } from "@/types";
+import { ViewMode, type Task } from "../types";
 
 /**
  * Service for detecting and resolving task collisions/overlaps
  * Used for arranging tasks in rows to prevent visual overlapping
+ *
+ * @deprecated Use `layoutGroup` from `react-modern-gantt/core`.
  */
 export class CollisionService {
   /**
@@ -109,6 +111,8 @@ export class CollisionService {
     const day = 24 * hour;
 
     switch (viewMode) {
+      case ViewMode.SECOND:
+        return 0;
       case ViewMode.MINUTE:
         return minute / 2; // 30 seconds buffer for minute view
       case ViewMode.HOUR:

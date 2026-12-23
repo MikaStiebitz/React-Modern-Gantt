@@ -37,3 +37,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# copied from the root by demo/vite.config.ts
+/demo/public/llms.txt

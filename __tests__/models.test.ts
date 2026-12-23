@@ -6,49 +6,49 @@ import {
   getStandardDayMarkers,
   formatDateRange,
   calculateDuration,
-} from '../src/utils/dateUtils';
-import { findEarliestDate, findLatestDate } from '../src/utils/findUtils';
-import { calculateTaskPosition } from '../src/utils/positionUtils';
-import { detectTaskOverlaps } from '../src/utils/taskUtils';
-import { DateDisplayFormat, Task, TaskGroup } from '../src/types';
+} from "../src/utils/dateUtils";
+import { findEarliestDate, findLatestDate } from "../src/utils/findUtils";
+import { calculateTaskPosition } from "../src/utils/positionUtils";
+import { detectTaskOverlaps } from "../src/utils/taskUtils";
+import { DateDisplayFormat, type Task, type TaskGroup } from "../src/types";
 
-describe('formatMonth', () => {
-  test('formats month correctly', () => {
+describe("formatMonth", () => {
+  test("formats month correctly", () => {
     const date = new Date(2023, 0, 1); // January 1, 2023
     expect(formatMonth(date)).toMatch(/jan/i);
   });
 });
 
-describe('formatDate', () => {
-  test('formats date in full format', () => {
+describe("formatDate", () => {
+  test("formats date in full format", () => {
     const date = new Date(2023, 0, 1); // January 1, 2023
     expect(formatDate(date, DateDisplayFormat.FULL_DATE)).toMatch(/jan/i);
     expect(formatDate(date, DateDisplayFormat.FULL_DATE)).toMatch(/1/i);
     expect(formatDate(date, DateDisplayFormat.FULL_DATE)).toMatch(/2023/i);
   });
 
-  test('formats date in short format', () => {
+  test("formats date in short format", () => {
     const date = new Date(2023, 0, 1); // January 1, 2023
     expect(formatDate(date, DateDisplayFormat.SHORT_DATE)).toMatch(/jan/i);
     expect(formatDate(date, DateDisplayFormat.SHORT_DATE)).toMatch(/1/i);
     expect(formatDate(date, DateDisplayFormat.SHORT_DATE)).not.toMatch(/2023/i);
   });
 
-  test('formats date in month-year format', () => {
+  test("formats date in month-year format", () => {
     const date = new Date(2023, 0, 1); // January 1, 2023
     expect(formatDate(date, DateDisplayFormat.MONTH_YEAR)).toMatch(/jan/i);
     expect(formatDate(date, DateDisplayFormat.MONTH_YEAR)).toMatch(/23/i);
     expect(formatDate(date, DateDisplayFormat.MONTH_YEAR)).not.toMatch(/1/i);
   });
 
-  test('handles invalid date', () => {
-    const date = new Date('invalid date');
-    expect(formatDate(date)).toBe('Invalid date');
+  test("handles invalid date", () => {
+    const date = new Date("invalid date");
+    expect(formatDate(date)).toBe("Invalid date");
   });
 });
 
-describe('getMonthsBetween', () => {
-  test('returns correct months between dates', () => {
+describe("getMonthsBetween", () => {
+  test("returns correct months between dates", () => {
     const start = new Date(2023, 0, 1); // January 1, 2023
     const end = new Date(2023, 2, 1); // March 1, 2023
     const months = getMonthsBetween(start, end);
@@ -59,8 +59,8 @@ describe('getMonthsBetween', () => {
     expect(months[2].getMonth()).toBe(2); // March
   });
 
-  test('handles invalid dates', () => {
-    const start = new Date('invalid');
+  test("handles invalid dates", () => {
+    const start = new Date("invalid");
     const end = new Date(2023, 2, 1);
     const months = getMonthsBetween(start, end);
 
@@ -69,36 +69,36 @@ describe('getMonthsBetween', () => {
   });
 });
 
-describe('getDaysInMonth', () => {
-  test('returns correct days for February in non-leap year', () => {
+describe("getDaysInMonth", () => {
+  test("returns correct days for February in non-leap year", () => {
     expect(getDaysInMonth(2023, 1)).toBe(28);
   });
 
-  test('returns correct days for February in leap year', () => {
+  test("returns correct days for February in leap year", () => {
     expect(getDaysInMonth(2024, 1)).toBe(29);
   });
 
-  test('returns correct days for 30-day month', () => {
+  test("returns correct days for 30-day month", () => {
     expect(getDaysInMonth(2023, 3)).toBe(30); // April
   });
 
-  test('returns correct days for 31-day month', () => {
+  test("returns correct days for 31-day month", () => {
     expect(getDaysInMonth(2023, 0)).toBe(31); // January
   });
 });
 
-describe('getStandardDayMarkers', () => {
-  test('returns correct day markers', () => {
+describe("getStandardDayMarkers", () => {
+  test("returns correct day markers", () => {
     const markers = getStandardDayMarkers();
     expect(markers).toEqual([1, 8, 15, 22, 29]);
   });
 });
 
-describe('calculateTaskPosition', () => {
-  test('calculates correct position for task within timeline', () => {
+describe("calculateTaskPosition", () => {
+  test("calculates correct position for task within timeline", () => {
     const task: Task = {
-      id: '1',
-      name: 'Test Task',
+      id: "1",
+      name: "Test Task",
       startDate: new Date(2023, 1, 1), // February 1
       endDate: new Date(2023, 2, 31), // March 31
     };
@@ -119,12 +119,12 @@ describe('calculateTaskPosition', () => {
     expect(parseFloat(position.width)).toBeLessThan(35);
   });
 
-  test('handles task with invalid dates', () => {
+  test("handles task with invalid dates", () => {
     const task: Task = {
-      id: '1',
-      name: 'Test Task',
-      startDate: new Date('invalid'),
-      endDate: new Date('invalid'),
+      id: "1",
+      name: "Test Task",
+      startDate: new Date("invalid"),
+      endDate: new Date("invalid"),
     };
 
     const startDate = new Date(2023, 0, 1);
@@ -133,23 +133,23 @@ describe('calculateTaskPosition', () => {
     const position = calculateTaskPosition(task, startDate, endDate);
 
     // Updated expectations to match the current implementation
-    expect(position.left).toBe('0%');
-    expect(position.width).toBe('10%');
+    expect(position.left).toBe("0%");
+    expect(position.width).toBe("10%");
   });
 });
 
-describe('detectTaskOverlaps', () => {
-  test('correctly detects non-overlapping tasks', () => {
+describe("detectTaskOverlaps", () => {
+  test("correctly detects non-overlapping tasks", () => {
     const tasks: Task[] = [
       {
-        id: '1',
-        name: 'Task 1',
+        id: "1",
+        name: "Task 1",
         startDate: new Date(2023, 0, 1),
         endDate: new Date(2023, 0, 15),
       },
       {
-        id: '2',
-        name: 'Task 2',
+        id: "2",
+        name: "Task 2",
         startDate: new Date(2023, 0, 16),
         endDate: new Date(2023, 0, 31),
       },
@@ -161,17 +161,17 @@ describe('detectTaskOverlaps', () => {
     expect(rows[0].length).toBe(2); // Contains both tasks
   });
 
-  test('correctly detects overlapping tasks', () => {
+  test("correctly detects overlapping tasks", () => {
     const tasks: Task[] = [
       {
-        id: '1',
-        name: 'Task 1',
+        id: "1",
+        name: "Task 1",
         startDate: new Date(2023, 0, 1),
         endDate: new Date(2023, 0, 15),
       },
       {
-        id: '2',
-        name: 'Task 2',
+        id: "2",
+        name: "Task 2",
         startDate: new Date(2023, 0, 10), // Overlaps with Task 1
         endDate: new Date(2023, 0, 31),
       },
@@ -184,13 +184,13 @@ describe('detectTaskOverlaps', () => {
     expect(rows[1].length).toBe(1);
   });
 
-  test('handles invalid tasks', () => {
+  test("handles invalid tasks", () => {
     const tasks: Task[] = [
       {
-        id: '1',
-        name: 'Task 1',
-        startDate: new Date('invalid'),
-        endDate: new Date('invalid'),
+        id: "1",
+        name: "Task 1",
+        startDate: new Date("invalid"),
+        endDate: new Date("invalid"),
       },
     ];
 
@@ -201,28 +201,28 @@ describe('detectTaskOverlaps', () => {
   });
 });
 
-describe('findEarliestDate', () => {
-  test('finds earliest date from task groups', () => {
+describe("findEarliestDate", () => {
+  test("finds earliest date from task groups", () => {
     const taskGroups: TaskGroup[] = [
       {
-        id: '1',
-        name: 'Group 1',
+        id: "1",
+        name: "Group 1",
         tasks: [
           {
-            id: '1',
-            name: 'Task 1',
+            id: "1",
+            name: "Task 1",
             startDate: new Date(2023, 1, 1), // February 1, 2023
             endDate: new Date(2023, 1, 15),
           },
         ],
       },
       {
-        id: '2',
-        name: 'Group 2',
+        id: "2",
+        name: "Group 2",
         tasks: [
           {
-            id: '2',
-            name: 'Task 2',
+            id: "2",
+            name: "Task 2",
             startDate: new Date(2023, 0, 1), // January 1, 2023 (earlier)
             endDate: new Date(2023, 0, 15),
           },
@@ -237,35 +237,35 @@ describe('findEarliestDate', () => {
     expect(earliestDate.getDate()).toBe(1);
   });
 
-  test('handles empty task groups', () => {
+  test("handles empty task groups", () => {
     const earliestDate = findEarliestDate([]);
 
     expect(earliestDate instanceof Date).toBe(true);
   });
 });
 
-describe('findLatestDate', () => {
-  test('finds latest date from task groups', () => {
+describe("findLatestDate", () => {
+  test("finds latest date from task groups", () => {
     const taskGroups: TaskGroup[] = [
       {
-        id: '1',
-        name: 'Group 1',
+        id: "1",
+        name: "Group 1",
         tasks: [
           {
-            id: '1',
-            name: 'Task 1',
+            id: "1",
+            name: "Task 1",
             startDate: new Date(2023, 1, 1),
             endDate: new Date(2023, 1, 15), // February 15, 2023
           },
         ],
       },
       {
-        id: '2',
-        name: 'Group 2',
+        id: "2",
+        name: "Group 2",
         tasks: [
           {
-            id: '2',
-            name: 'Task 2',
+            id: "2",
+            name: "Task 2",
             startDate: new Date(2023, 0, 1),
             endDate: new Date(2023, 2, 15), // March 15, 2023 (later)
           },
@@ -279,39 +279,39 @@ describe('findLatestDate', () => {
     expect(latestDate.getMonth()).toBe(2); // March
   });
 
-  test('handles empty task groups', () => {
+  test("handles empty task groups", () => {
     const latestDate = findLatestDate([]);
 
     expect(latestDate instanceof Date).toBe(true);
   });
 });
 
-describe('formatDateRange', () => {
-  test('formats date range correctly', () => {
+describe("formatDateRange", () => {
+  test("formats date range correctly", () => {
     const startDate = new Date(2023, 0, 1); // January 1, 2023
     const endDate = new Date(2023, 0, 15); // January 15, 2023
 
     const range = formatDateRange(startDate, endDate);
 
-    expect(range).toContain('Jan');
-    expect(range).toContain('1');
-    expect(range).toContain('15');
-    expect(range).toContain('-');
+    expect(range).toContain("Jan");
+    expect(range).toContain("1");
+    expect(range).toContain("15");
+    expect(range).toContain("-");
   });
 
-  test('handles invalid dates', () => {
-    const startDate = new Date('invalid');
+  test("handles invalid dates", () => {
+    const startDate = new Date("invalid");
     const endDate = new Date(2023, 0, 15);
 
     const range = formatDateRange(startDate, endDate);
 
     // Updated expectation to match the current implementation
-    expect(range).toBe('Invalid date range');
+    expect(range).toBe("Invalid date range");
   });
 });
 
-describe('calculateDuration', () => {
-  test('calculates correct duration in days', () => {
+describe("calculateDuration", () => {
+  test("calculates correct duration in days", () => {
     const startDate = new Date(2023, 0, 1); // January 1, 2023
     const endDate = new Date(2023, 0, 15); // January 15, 2023
 
@@ -320,7 +320,7 @@ describe('calculateDuration', () => {
     expect(duration).toBe(14); // 14 days
   });
 
-  test('handles reverse order dates', () => {
+  test("handles reverse order dates", () => {
     const startDate = new Date(2023, 0, 15); // January 15, 2023
     const endDate = new Date(2023, 0, 1); // January 1, 2023
 
@@ -329,8 +329,8 @@ describe('calculateDuration', () => {
     expect(duration).toBe(14); // 14 days
   });
 
-  test('handles invalid dates', () => {
-    const startDate = new Date('invalid');
+  test("handles invalid dates", () => {
+    const startDate = new Date("invalid");
     const endDate = new Date(2023, 0, 15);
 
     const duration = calculateDuration(startDate, endDate);

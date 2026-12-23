@@ -1,13 +1,49 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-    <head>
-        <meta charset="UTF-8" />
-        <link rel="icon" type="image/svg+xml" href="/chart-gantt.svg" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>React-Modern-Gantt</title>
-    </head>
-    <body>
-        <div id="root"></div>
-        <script type="module" src="/src/index.tsx"></script>
-    </body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>React Modern Gantt</title>
+    <meta
+      name="description"
+      content="Interactive Gantt chart for React 17, 18 and 19. Drag, resize and link tasks, scroll without end, and start from a finished template."
+    />
+    <meta property="og:title" content="React Modern Gantt" />
+    <meta
+      property="og:description"
+      content="Move one task and the plan follows. An interactive Gantt chart for React."
+    />
+    <meta property="og:type" content="website" />
+    <meta
+      name="theme-color"
+      content="#d5f1f2"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#0c2126"
+      media="(prefers-color-scheme: dark)"
+    />
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <script>
+      // Before the first paint, so that the page does not flash.
+      try {
+        var mode = localStorage.getItem("color-mode");
+        if (mode !== "light" && mode !== "dark")
+          mode = matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light";
+        document.documentElement.dataset.mode = mode;
+      } catch (error) {
+        document.documentElement.dataset.mode = "light";
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>

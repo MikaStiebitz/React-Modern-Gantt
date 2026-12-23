@@ -1,182 +1,135 @@
 import React from "react";
-import { ViewMode, TooltipRenderProps } from "@/types";
-import { TaskService } from "@/services";
-import { TooltipProps } from "@/types";
-import { format } from "date-fns";
-import { getDuration } from "@/utils/dateUtils";
+import { parseDependency } from "../../core/links";
+import {
+  ViewMode,
+  type GanttTooltipItem,
+  type GanttTooltipRow,
+  type TooltipProps,
+} from "../../types";
+import {
+  formatTaskDuration,
+  formatTaskSpan,
+  resolveLocale,
+} from "../../utils/format";
 
-/**
- * Tooltip Component - Shows task information on hover
- */
-const Tooltip: React.FC<
-  TooltipProps & {
-    renderTooltip?: (props: TooltipRenderProps) => React.ReactNode;
-  }
-> = ({
+const ACTIONS = {
+  move: "Moving task",
+  "resize-left": "Changing start",
+  "resize-right": "Changing end",
+} as const;
+
+const DEFAULT_ITEMS: readonly GanttTooltipItem[] = ["start", "end", "duration"];
+const NO_TASKS: never[] = [];
+
+/** Details of a task, shown while it is hovered, focused or dragged. */
+const Tooltip: React.FC<TooltipProps> = ({
   task,
+  group,
   position,
   dragType,
-  taskId,
-  startDate,
-  endDate,
-  totalMonths,
-  monthWidth,
   showProgress = false,
-  instanceId,
   className = "",
   viewMode = ViewMode.MONTH,
+  endDateMode,
+  locale,
+  items = showProgress ? [...DEFAULT_ITEMS, "progress"] : DEFAULT_ITEMS,
+  heldBy = NO_TASKS,
+  getTaskName = (id) => id,
   renderTooltip,
 }) => {
-  // Default values
-  let displayStartDate = task.startDate;
-  let displayEndDate = task.endDate;
+  const { start, end } = formatTaskSpan(task, {
+    endDateMode,
+    viewMode,
+    locale: resolveLocale(locale),
+  });
+  const duration = task.milestone ? "" : formatTaskDuration(task, endDateMode);
 
-  try {
-    // If the task is being dragged/resized, get the live dates from element position
-    const id = taskId || task.id;
-    const taskEl = document.querySelector(
-      `[data-task-id="${id}"][data-instance-id="${instanceId}"]`,
-    ) as HTMLElement;
-
-    if (taskEl && (dragType || taskEl.style.left || taskEl.style.width)) {
-      const dates = TaskService.getLiveDatesFromElement(
-        taskEl,
-        startDate,
-        endDate,
-        totalMonths,
-        monthWidth,
-        viewMode,
-      );
-      displayStartDate = dates.startDate;
-      displayEndDate = dates.endDate;
-    }
-  } catch (error) {
-    console.error("Error calculating live dates for tooltip:", error);
-  }
-
-  // Calculate duration based on view mode
-  const duration = getDuration(displayStartDate, displayEndDate, viewMode);
-
-  // Format dates based on view mode
-  const formatDate = (date: Date) => {
-    if (!(date instanceof Date) || isNaN(date.getTime())) {
-      return "Invalid date";
-    }
-
-    switch (viewMode) {
-      case ViewMode.MINUTE:
-        return format(date, "MMM d, yyyy HH:mm");
-      case ViewMode.HOUR:
-        return format(date, "MMM d, yyyy HH:00");
-      case ViewMode.DAY:
-        return format(date, "EEE, MMM d, yyyy");
-      default:
-        return format(date, "MMM d, yyyy");
-    }
+  const builtIn: Record<
+    Exclude<GanttTooltipItem, GanttTooltipRow>,
+    [label: string, value: React.ReactNode]
+  > = {
+    group: ["Group", group?.name],
+    start: [task.milestone ? "Date" : "Start", start],
+    end: ["End", task.milestone ? null : end],
+    duration: ["Duration", duration],
+    progress: [
+      "Progress",
+      typeof task.percent === "number" && !task.milestone
+        ? `${task.percent}%`
+        : null,
+    ],
+    predecessors: [
+      "After",
+      task.dependencies
+        ?.map((value) => getTaskName(parseDependency(value, task.id).from))
+        .join(", "),
+    ],
   };
 
-  // Get action text based on drag type
-  const getActionText = () => {
-    if (!dragType) return null;
+  const rows = (
+    <dl className="rmg-tooltip-content" data-rmg-component="tooltip-content">
+      {items.map((item) => {
+        const [id, label, value] =
+          typeof item === "string"
+            ? [item, ...(builtIn[item] ?? ["", null])]
+            : [item.id, item.label, item.render({ task, group })];
+        if (value == null || value === "" || value === false) return null;
+        return (
+          <div
+            key={id}
+            className="rmg-tooltip-row"
+            data-rmg-component="tooltip-row"
+          >
+            <dt className="rmg-tooltip-label">{label}</dt>
+            <dd className="rmg-tooltip-value">{value}</dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
 
-    switch (dragType) {
-      case "move":
-        return "Moving task...";
-      case "resize-left":
-        return "Adjusting start date...";
-      case "resize-right":
-        return "Adjusting end date...";
-      default:
-        return null;
-    }
-  };
-
-  const actionText = getActionText();
-
-  // Use custom rendering if provided
-  if (renderTooltip) {
-    return (
-      <div
-        className={`rmg-tooltip ${className} rmg-tooltip-visible`}
-        style={{
-          left: `${position.x}px`,
-          top: `${position.y - 40}px`,
-        }}
-        data-rmg-component="tooltip"
-      >
-        {renderTooltip({
-          task,
-          position,
-          dragType,
-          startDate: displayStartDate,
-          endDate: displayEndDate,
-          viewMode,
-        })}
-      </div>
-    );
-  }
-
-  // Default tooltip rendering
   return (
     <div
-      className={`rmg-tooltip ${className} rmg-tooltip-visible`}
-      style={{
-        left: `${position.x}px`,
-        top: `${position.y - 40}px`,
-      }}
+      className={`rmg-tooltip rmg-tooltip-visible ${
+        renderTooltip ? "rmg-tooltip-custom" : ""
+      } ${className}`}
+      style={{ left: `${position.x}px`, top: `${position.y}px` }}
+      role="tooltip"
       data-rmg-component="tooltip"
     >
-      {/* Task name */}
-      <div className="rmg-tooltip-title" data-rmg-component="tooltip-title">
-        {task.name || "Unnamed Task"}
-      </div>
-
-      {/* Action indicator */}
-      {actionText && (
-        <div className="rmg-tooltip-action" data-rmg-component="tooltip-action">
-          {actionText}
-        </div>
-      )}
-
-      {/* Task details */}
-      <div className="rmg-tooltip-content" data-rmg-component="tooltip-content">
-        <div className="rmg-tooltip-row" data-rmg-component="tooltip-row">
-          <div className="rmg-tooltip-label">Start:</div>
-          <div className="rmg-tooltip-value">
-            {formatDate(displayStartDate)}
+      {renderTooltip ? (
+        renderTooltip({
+          task,
+          group,
+          position,
+          dragType,
+          startDate: task.startDate,
+          endDate: task.endDate,
+          viewMode,
+          start,
+          end,
+          duration,
+          heldBy,
+          rows,
+        })
+      ) : (
+        <>
+          <div className="rmg-tooltip-title" data-rmg-component="tooltip-title">
+            {task.name || "Unnamed Task"}
           </div>
-        </div>
-
-        <div className="rmg-tooltip-row" data-rmg-component="tooltip-row">
-          <div className="rmg-tooltip-label">End:</div>
-          <div className="rmg-tooltip-value">{formatDate(displayEndDate)}</div>
-        </div>
-
-        <div className="rmg-tooltip-row" data-rmg-component="tooltip-row">
-          <div className="rmg-tooltip-label">Duration:</div>
-          <div className="rmg-tooltip-value">
-            {duration.value} {duration.unit}
-          </div>
-        </div>
-
-        {/* Show progress if enabled */}
-        {showProgress && typeof task.percent === "number" && (
-          <div className="rmg-tooltip-row" data-rmg-component="tooltip-row">
-            <div className="rmg-tooltip-label">Progress:</div>
-            <div className="rmg-tooltip-value">{task.percent}%</div>
-          </div>
-        )}
-
-        {/* Show dependencies if available */}
-        {task.dependencies && task.dependencies.length > 0 && (
-          <div className="rmg-tooltip-row" data-rmg-component="tooltip-row">
-            <div className="rmg-tooltip-label">Dependencies:</div>
-            <div className="rmg-tooltip-value">
-              {task.dependencies.join(", ")}
+          {dragType && (
+            <div
+              className="rmg-tooltip-action"
+              data-rmg-component="tooltip-action"
+            >
+              {heldBy.length > 0
+                ? `Held back by ${heldBy.map(({ name }) => name).join(", ")}`
+                : ACTIONS[dragType]}
             </div>
-          </div>
-        )}
-      </div>
+          )}
+          {rows}
+        </>
+      )}
     </div>
   );
 };

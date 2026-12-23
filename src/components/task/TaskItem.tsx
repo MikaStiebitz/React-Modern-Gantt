@@ -1,304 +1,294 @@
-import React, { useRef, useEffect, useState, useCallback } from "react";
-import { TaskItemProps } from "@/types";
+import React, { useRef, useState } from "react";
+import type { GanttTaskLabels } from "../../core/layout";
+import type { TaskDragType, TaskItemProps } from "../../types";
+
+/** Rough width of a label: enough to decide whether it fits into the bar. */
+const labelFits = (name: string, width: number) =>
+  width >= Math.min(name.length, 24) * 7 + 20;
+
+/** Extra class for the name, or null when there is no room to show it. */
+function getNameClass(
+  labels: GanttTaskLabels,
+  name: string,
+  width: number,
+): string | null {
+  if (labels === "none") return null;
+  if (labels === "above" || labelFits(name, width)) return "";
+  if (labels === "outside") return "rmg-task-item-name-outside";
+  // A few pixels would only fit the dots. The tooltip has the name.
+  return width < 34 ? null : "rmg-task-item-name-tight";
+}
 
 /**
- * TaskItem Component - Renders an individual task bar in the Gantt chart
+ * One task bar, or a diamond for milestones.
+ *
+ * It is positioned entirely by its props and never measures itself, so bars
+ * stay on the grid no matter what the page around them does.
  */
 const TaskItem: React.FC<TaskItemProps> = ({
   task,
   leftPx,
   widthPx,
   topPx,
+  heightPx,
   isHovered,
   isDragging,
+  isSelected = false,
+  isCritical = false,
+  allowLinking = false,
+  hasOutgoingLink = false,
+  crowded,
+  labels = "inside",
   editMode,
   allowProgressEdit = true,
   allowTaskResize = true,
   allowTaskMove = true,
   showProgress = false,
   instanceId,
-  renderTask,
+  className = "",
+  ariaLabel,
   getTaskColor,
+  renderTask,
+  onPointerDown,
   onMouseDown,
   onMouseEnter,
   onMouseLeave,
   onClick,
+  onDoubleClick,
+  onKeyDown,
+  onFocus,
+  onBlur,
   onProgressUpdate,
 }) => {
-  // Show resize handles only when hovered or dragging, in edit mode, AND resizing is allowed
-  const showResizeHandles =
-    (isHovered || isDragging) && editMode && allowTaskResize;
+  const barRef = useRef<HTMLDivElement>(null);
+  // Only used without a chart around it; the chart passes the live percentage.
+  const [draftPercent, setDraftPercent] = useState<number | null>(null);
 
-  // Progress editing requires: editMode=true, showProgress=true, AND allowProgressEdit=true
-  const canEditProgress = editMode && showProgress && allowProgressEdit;
+  if (!task || !task.id) return null;
 
-  // Task movement requires: editMode=true AND allowTaskMove=true
-  const canMoveTask = editMode && allowTaskMove;
-  const taskRef = useRef<HTMLDivElement>(null);
-  const progressBarRef = useRef<HTMLDivElement>(null);
-  const [isDraggingProgress, setIsDraggingProgress] = useState(false);
-  const [progressPercent, setProgressPercent] = useState(task.percent || 0);
-  const [showProgressTooltip, setShowProgressTooltip] = useState(false);
+  const canEdit = editMode && !task.locked;
+  const canMove = canEdit && allowTaskMove;
+  const canResize = canEdit && allowTaskResize && !task.milestone;
+  const canEditProgress =
+    canEdit && allowProgressEdit && showProgress && !task.milestone;
+  const percent = draftPercent ?? Math.min(100, Math.max(0, task.percent ?? 0));
 
-  if (!task || !task.id) {
-    return null;
-  }
-
-  // Get task colors - either from custom function or default
-  let backgroundColor = task.color || "var(--rmg-task-color)";
-  let borderColor = "";
-  let textColor = "var(--rmg-task-text-color)";
-
-  if (getTaskColor) {
-    const colors = getTaskColor({ task, isHovered, isDragging });
-    backgroundColor = colors.backgroundColor;
-    borderColor = colors.borderColor || "";
-    textColor = colors.textColor || textColor;
-  }
-
-  // Handle resize interactions
-  const handleResizeLeft = (e: React.MouseEvent) => {
-    if (!allowTaskResize) return; // Check if resizing is allowed
-    e.stopPropagation();
-    onMouseDown(e, task, "resize-left");
+  const start = (type: TaskDragType) => (event: React.PointerEvent) => {
+    event.stopPropagation();
+    onPointerDown?.(event, task, type);
   };
 
-  const handleResizeRight = (e: React.MouseEvent) => {
-    if (!allowTaskResize) return; // Check if resizing is allowed
-    e.stopPropagation();
-    onMouseDown(e, task, "resize-right");
-  };
+  const legacyStart =
+    (type: "move" | "resize-left" | "resize-right") =>
+    (event: React.MouseEvent) => {
+      event.stopPropagation();
+      onMouseDown?.(event, task, type);
+    };
 
-  // Handle task movement
-  const handleTaskMouseDown = (e: React.MouseEvent) => {
-    if (!canMoveTask) return; // Check if movement is allowed
-    onMouseDown(e, task, "move");
-  };
-
-  // Progress bubble drag handlers with improved smoothness and separated from task drag
-  const handleProgressMouseDown = (e: React.MouseEvent) => {
-    if (!canEditProgress) return; // Check if progress editing is allowed
-
-    // CRITICAL: Stop all propagation to prevent task drag
-    e.stopPropagation();
-    e.preventDefault();
-    e.nativeEvent.stopImmediatePropagation();
-
-    setIsDraggingProgress(true);
-    setShowProgressTooltip(true);
-
-    // Apply a smooth transition during drag for better visual feedback
-    if (progressBarRef.current) {
-      progressBarRef.current.style.transition = "width 0.05s ease-out";
+  const startProgress = (event: React.PointerEvent) => {
+    event.stopPropagation();
+    if (onPointerDown) {
+      onPointerDown(event, task, "progress");
+      return;
     }
-
-    // Store initial mouse position to ensure we have valid task reference
-    const taskElement = taskRef.current;
-    if (!taskElement) return;
-
-    let currentPercent = progressPercent;
-
-    // Add global event listeners with high priority - INLINE to avoid closure issues
-    const handleMove = (ev: MouseEvent) => {
-      ev.stopPropagation();
-      ev.preventDefault();
-
-      if (!taskElement) return;
-
-      // Get progress bar bounds
-      const taskRect = taskElement.getBoundingClientRect();
-
-      // Calculate new progress percentage based on mouse position
-      const barWidth = taskRect.width - 2; // Account for 1px padding on each side
-      const clickX = Math.max(
-        0,
-        Math.min(barWidth, ev.clientX - taskRect.left),
+    const rect = barRef.current?.getBoundingClientRect();
+    if (!rect || !onProgressUpdate) return;
+    const { pointerId } = event;
+    const percentAt = (clientX: number) =>
+      Math.round(
+        Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)) * 100,
       );
-      const newPercent = Math.round((clickX / barWidth) * 100);
-
-      // Update progress value with constraints
-      currentPercent = Math.max(0, Math.min(100, newPercent));
-      setProgressPercent(currentPercent);
+    const move = (next: PointerEvent) => {
+      if (next.pointerId === pointerId)
+        setDraftPercent(percentAt(next.clientX));
     };
-
-    const handleUp = (ev: MouseEvent) => {
-      ev.stopPropagation();
-      ev.preventDefault();
-
-      setIsDraggingProgress(false);
-      setShowProgressTooltip(false);
-
-      // Remove event listeners
-      document.removeEventListener("mousemove", handleMove, true);
-      document.removeEventListener("mouseup", handleUp, true);
-
-      // Reset transition after update for normal behavior
-      if (progressBarRef.current) {
-        progressBarRef.current.style.transition = "";
-      }
-
-      // Call update handler with the final progress value
-      if (onProgressUpdate && currentPercent !== task.percent) {
-        onProgressUpdate(task, currentPercent);
+    const stop = (next: PointerEvent) => {
+      if (next.pointerId !== pointerId) return;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+      setDraftPercent(null);
+      if (next.type === "pointerup") {
+        onProgressUpdate(task, percentAt(next.clientX));
       }
     };
-
-    // Use capture phase to intercept before task handlers
-    document.addEventListener("mousemove", handleMove, true);
-    document.addEventListener("mouseup", handleUp, true);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
   };
 
-  // Update progress state when task changes
-  useEffect(() => {
-    setProgressPercent(task.percent || 0);
-  }, [task.percent]);
+  const colors = getTaskColor?.({ task, isHovered, isDragging });
+  const color = colors?.backgroundColor ?? task.color;
 
-  // Use custom render function if provided
+  const shared = {
+    ref: barRef,
+    role: "button",
+    tabIndex: 0,
+    "aria-label": ariaLabel ?? task.name,
+    "aria-pressed": onClick ? isSelected : undefined,
+    "aria-describedby": canEdit ? `${instanceId}-help` : undefined,
+    onPointerDown: canMove && onPointerDown ? start("move") : undefined,
+    onMouseDown: canMove && onMouseDown ? legacyStart("move") : undefined,
+    onMouseEnter: (event: React.MouseEvent) => onMouseEnter?.(event, task),
+    onMouseLeave: () => onMouseLeave?.(),
+    onClick: (event: React.MouseEvent) => onClick?.(event, task),
+    onDoubleClick: (event: React.MouseEvent) => onDoubleClick?.(event, task),
+    onKeyDown: (event: React.KeyboardEvent) => onKeyDown?.(event, task),
+    onFocus: (event: React.FocusEvent) => onFocus?.(event, task),
+    onBlur: () => onBlur?.(),
+    "data-testid": `task-${task.id}`,
+    "data-task-id": task.id,
+    "data-instance-id": instanceId,
+    "data-dragging": isDragging ? "true" : "false",
+    "data-movable": canMove ? "true" : undefined,
+    "data-rmg-component": "task",
+  };
+  const position: React.CSSProperties = {
+    left: `${leftPx}px`,
+    top: `${topPx}px`,
+    width: `${widthPx}px`,
+    height: heightPx === undefined ? undefined : `${heightPx}px`,
+  };
+
   if (renderTask) {
-    const customTaskContent = renderTask({
-      task,
-      leftPx,
-      widthPx,
-      topPx,
-      isHovered,
-      isDragging,
-      editMode,
-      showProgress,
-    });
-
     return (
       <div
-        ref={taskRef}
-        className="rmg-task-item-custom"
-        style={{
-          position: "absolute",
-          left: `${Math.max(0, leftPx)}px`,
-          width: `${Math.max(20, widthPx)}px`,
-          top: `${topPx}px`,
-        }}
-        onClick={(e) => onClick(e, task)}
-        onMouseDown={canMoveTask ? handleTaskMouseDown : undefined}
-        onMouseEnter={(e) => onMouseEnter(e, task)}
-        onMouseLeave={onMouseLeave}
-        data-testid={`task-${task.id}`}
-        data-task-id={task.id}
-        data-instance-id={instanceId}
-        data-dragging={isDragging ? "true" : "false"}
-        data-rmg-component="task"
+        {...shared}
+        className={`rmg-task-item-custom ${className}`}
+        style={{ position: "absolute", ...position }}
       >
-        {customTaskContent}
+        {renderTask({
+          task,
+          leftPx,
+          widthPx,
+          topPx,
+          isHovered,
+          isDragging,
+          editMode,
+          showProgress,
+        })}
       </div>
     );
   }
 
-  // Inline styles based on received task colors
-  const taskStyles: React.CSSProperties = {
-    left: `${leftPx}px`,
-    top: `${topPx}px`,
-    width: `${widthPx}px`,
-    backgroundColor: task.color || "var(--rmg-task-bg)",
-    cursor: isDragging ? "grabbing" : canMoveTask ? "grab" : "default",
-  };
+  const style = {
+    ...position,
+    ...(color ? { "--rmg-bar-color": color } : null),
+    ...(colors
+      ? {
+          backgroundColor: colors.backgroundColor,
+          color: colors.textColor,
+          borderColor: colors.borderColor,
+        }
+      : null),
+  } as React.CSSProperties;
 
-  if (borderColor) {
-    taskStyles.borderColor = borderColor;
-    taskStyles.borderWidth = "1px";
-    taskStyles.borderStyle = "solid";
+  const classes = [
+    task.milestone ? "rmg-milestone" : "rmg-task-item",
+    isDragging && !task.milestone && "rmg-task-item-dragging",
+    isDragging && task.milestone && "rmg-milestone-dragging",
+    isSelected && "rmg-task-selected",
+    isCritical && "rmg-task-critical",
+    hasOutgoingLink && "rmg-task-linked",
+    className,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  // Otherwise the dot would lie on the neighbour and look like one of its own.
+  const dotInside = (side: "start" | "end") =>
+    crowded?.[side] && !task.milestone && widthPx >= 64
+      ? "rmg-link-dot-inside"
+      : "";
+  const linkDots = allowLinking && canEdit && onPointerDown && (
+    <>
+      <span
+        className={`rmg-link-dot rmg-link-dot-start ${dotInside("start")}`}
+        onPointerDown={start("link-start")}
+        title="Drag to the task that comes before"
+        data-rmg-handle="link-start"
+      />
+      <span
+        className={`rmg-link-dot rmg-link-dot-end ${dotInside("end")}`}
+        onPointerDown={start("link-end")}
+        title="Drag to the task that comes next"
+        data-rmg-handle="link-end"
+      />
+    </>
+  );
+
+  // The dot sits on the edge of the finished part, but clear of other handles.
+  // It moves to the lower edge where it would cover the name or a short bar.
+  const isDotCentred = labels !== "inside" && widthPx >= 72;
+  const dotInset = (side: "start" | "end") =>
+    dotInside(side) && isDotCentred ? 40 : Math.min(16, widthPx / 2);
+
+  const nameClass = getNameClass(labels, task.name || "", widthPx);
+
+  if (task.milestone) {
+    return (
+      <div {...shared} className={classes} style={style}>
+        <span className="rmg-milestone-shape" />
+        {labels !== "none" && (
+          <span className="rmg-milestone-name">{task.name}</span>
+        )}
+        {linkDots}
+      </div>
+    );
   }
 
   return (
-    <div
-      ref={taskRef}
-      className={`rmg-task-item ${isDragging ? "rmg-task-item-dragging" : ""}`}
-      style={taskStyles}
-      onClick={(e) => onClick(e, task)}
-      onMouseDown={canMoveTask ? handleTaskMouseDown : undefined}
-      onMouseEnter={(e) => onMouseEnter(e, task)}
-      onMouseLeave={onMouseLeave}
-      data-testid={`task-${task.id}`}
-      data-task-id={task.id}
-      data-instance-id={instanceId}
-      data-dragging={isDragging ? "true" : "false"}
-      data-rmg-component="task"
-    >
-      {/* Left resize handle */}
-      {showResizeHandles && (
-        <div
-          className="rmg-resize-handle rmg-resize-handle-left"
-          onMouseDown={handleResizeLeft}
-          data-rmg-component="resize-handle"
-          data-rmg-handle="left"
-          style={{ cursor: "ew-resize" }}
-        />
-      )}
-
-      {/* Task name */}
-      <div className="rmg-task-item-name">{task.name || "Unnamed Task"}</div>
-
-      {/* Progress bar with interactive bubble */}
-      {showProgress && typeof progressPercent === "number" && (
-        <div
-          ref={progressBarRef}
-          className="rmg-progress-bar"
-          onClick={(e) => {
-            if (canEditProgress && onProgressUpdate) {
-              e.stopPropagation();
-              const barWidth = e.currentTarget.clientWidth;
-              const clickX = e.nativeEvent.offsetX;
-              const newPercent = Math.round((clickX / barWidth) * 100);
-              setProgressPercent(newPercent);
-              onProgressUpdate(task, newPercent);
-            }
-          }}
-          data-rmg-component="progress-bar"
-        >
+    <div {...shared} className={classes} style={style}>
+      {showProgress && (
+        <div className="rmg-progress-bar" data-rmg-component="progress-bar">
           <div
             className="rmg-progress-fill"
-            style={{
-              width: `${progressPercent}%`,
-              transition: isDraggingProgress ? "none" : "width 0.3s ease-out",
-            }}
+            style={{ width: `${percent}%` }}
             data-rmg-component="progress-fill"
-          >
-            {/* Progress bubble handle - IMPROVED: Better visibility and positioning */}
-            {canEditProgress && (isHovered || isDraggingProgress) && (
-              <>
-                <div
-                  className={`rmg-progress-handle ${isDraggingProgress ? "rmg-progress-handle-dragging" : ""}`}
-                  onMouseDown={handleProgressMouseDown}
-                  style={{
-                    cursor: "ew-resize",
-                    pointerEvents: "auto",
-                    zIndex: 1000,
-                  }}
-                  title="Drag to adjust progress"
-                  data-rmg-component="progress-handle"
-                />
-                {/* Progress percentage tooltip */}
-                {(showProgressTooltip || isDraggingProgress) && (
-                  <div
-                    className="rmg-progress-tooltip"
-                    data-rmg-component="progress-tooltip"
-                  >
-                    {progressPercent}%
-                  </div>
-                )}
-              </>
-            )}
-          </div>
+          />
         </div>
       )}
 
-      {/* Right resize handle */}
-      {showResizeHandles && (
+      {nameClass !== null && (
+        <div className={`rmg-task-item-name ${nameClass}`}>
+          {task.name || "Unnamed Task"}
+        </div>
+      )}
+
+      {canResize && (
+        <>
+          <div
+            className="rmg-resize-handle rmg-resize-handle-left"
+            onPointerDown={onPointerDown && start("resize-left")}
+            onMouseDown={onMouseDown && legacyStart("resize-left")}
+            data-rmg-component="resize-handle"
+            data-rmg-handle="left"
+          />
+          <div
+            className="rmg-resize-handle rmg-resize-handle-right"
+            onPointerDown={onPointerDown && start("resize-right")}
+            onMouseDown={onMouseDown && legacyStart("resize-right")}
+            data-rmg-component="resize-handle"
+            data-rmg-handle="right"
+          />
+        </>
+      )}
+
+      {canEditProgress && (
         <div
-          className="rmg-resize-handle rmg-resize-handle-right"
-          onMouseDown={handleResizeRight}
-          data-rmg-component="resize-handle"
-          data-rmg-handle="right"
-          style={{ cursor: "ew-resize" }}
+          className={`rmg-progress-handle ${
+            isDotCentred ? "rmg-progress-handle-centred" : ""
+          }`}
+          style={{
+            left: `clamp(${dotInset("start")}px, ${percent}%, calc(100% - ${dotInset("end")}px))`,
+          }}
+          onPointerDown={startProgress}
+          onMouseDown={(event) => event.stopPropagation()}
+          title="Drag to adjust progress"
+          data-rmg-component="progress-handle"
         />
       )}
+      {linkDots}
     </div>
   );
 };

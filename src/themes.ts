@@ -122,51 +122,96 @@ export const materialTheme: GanttTheme = {
   scrollbarThumbHoverColor: "rgba(117, 117, 117, 0.8)",
 };
 
+/** Every token a custom theme can set. All of them are optional. */
+export interface GanttThemeTokens extends GanttTheme {
+  mutedTextColor: string;
+  /** Background of the title bar, the list and the timeline header. */
+  surfaceColor: string;
+  gridColor: string;
+  weekendColor: string;
+  accentColor: string;
+  dependencyColor: string;
+  criticalColor: string;
+  fontFamily: string;
+  borderRadius: string;
+  taskRadius: string;
+}
+
+const TOKEN_VARIABLES: Record<keyof GanttThemeTokens, string> = {
+  bgColor: "--rmg-bg-color",
+  textColor: "--rmg-text-color",
+  borderColor: "--rmg-border-color",
+  highlightColor: "--rmg-highlight-color",
+  markerColor: "--rmg-marker-color",
+  taskColor: "--rmg-task-color",
+  taskTextColor: "--rmg-task-text-color",
+  tooltipBgColor: "--rmg-tooltip-bg",
+  tooltipTextColor: "--rmg-tooltip-text",
+  tooltipBorderColor: "--rmg-tooltip-border",
+  progressBgColor: "--rmg-progress-bg",
+  progressFillColor: "--rmg-progress-fill",
+  shadowColor: "--rmg-shadow-color",
+  shadowHoverColor: "--rmg-shadow-hover",
+  shadowDragColor: "--rmg-shadow-drag",
+  scrollbarTrackColor: "--rmg-scrollbar-track",
+  scrollbarThumbColor: "--rmg-scrollbar-thumb",
+  scrollbarThumbHoverColor: "--rmg-scrollbar-thumb-hover",
+  mutedTextColor: "--rmg-muted-text-color",
+  surfaceColor: "--rmg-surface-color",
+  gridColor: "--rmg-grid-color",
+  weekendColor: "--rmg-weekend-color",
+  accentColor: "--rmg-accent-color",
+  dependencyColor: "--rmg-dependency-color",
+  criticalColor: "--rmg-critical-color",
+  fontFamily: "--rmg-font-family",
+  borderRadius: "--rmg-border-radius",
+  taskRadius: "--rmg-task-border-radius",
+};
+
+/** Names of the themes that ship with the stylesheet. */
+export const GANTT_THEME_NAMES = [
+  "default",
+  "glass",
+  "aurora",
+  "minimal",
+  "soft",
+  "contrast",
+  "blueprint",
+] as const;
+
+export type GanttThemeName = (typeof GANTT_THEME_NAMES)[number];
+
+/** Converts theme tokens to the CSS variables the stylesheet reads. */
+export function themeToCssVariables(
+  theme: Partial<GanttThemeTokens>,
+): Record<string, string> {
+  const variables: Record<string, string> = {};
+  (Object.keys(theme) as (keyof GanttThemeTokens)[]).forEach((token) => {
+    const value = theme[token];
+    const variable = TOKEN_VARIABLES[token];
+    if (variable && value !== undefined) variables[variable] = value;
+  });
+  // Without its own surface colour, a custom theme uses one flat background.
+  if (theme.bgColor && !theme.surfaceColor) {
+    variables["--rmg-surface-color"] = theme.bgColor;
+  }
+  return variables;
+}
+
 /**
- * Applies a theme to your Gantt chart by setting CSS variables
+ * Applies a theme by setting CSS variables on an element of the page.
+ * Prefer the `theme` prop of `GanttChart` when you only have one chart.
  * @param theme The theme to apply
- * @param selector Optional CSS selector to target (defaults to :root)
+ * @param selector CSS selector of the target element (default: `:root`)
  */
 export function applyTheme(
-  theme: GanttTheme,
+  theme: Partial<GanttThemeTokens>,
   selector: string = ":root",
 ): void {
-  // Ensure we're in a browser environment
   if (typeof document === "undefined") return;
-
-  // Get the target element
-  const target =
-    selector === ":root"
-      ? document.documentElement
-      : (document.querySelector(selector) as HTMLElement); // Type assertion als HTMLElement
-
+  const target = document.querySelector<HTMLElement>(selector);
   if (!target) return;
-
-  // Apply the theme variables
-  target.style.setProperty("--rmg-bg-color", theme.bgColor);
-  target.style.setProperty("--rmg-text-color", theme.textColor);
-  target.style.setProperty("--rmg-border-color", theme.borderColor);
-  target.style.setProperty("--rmg-highlight-color", theme.highlightColor);
-  target.style.setProperty("--rmg-marker-color", theme.markerColor);
-
-  target.style.setProperty("--rmg-task-color", theme.taskColor);
-  target.style.setProperty("--rmg-task-text-color", theme.taskTextColor);
-
-  target.style.setProperty("--rmg-tooltip-bg", theme.tooltipBgColor);
-  target.style.setProperty("--rmg-tooltip-text", theme.tooltipTextColor);
-  target.style.setProperty("--rmg-tooltip-border", theme.tooltipBorderColor);
-
-  target.style.setProperty("--rmg-progress-bg", theme.progressBgColor);
-  target.style.setProperty("--rmg-progress-fill", theme.progressFillColor);
-
-  target.style.setProperty("--rmg-shadow-color", theme.shadowColor);
-  target.style.setProperty("--rmg-shadow-hover", theme.shadowHoverColor);
-  target.style.setProperty("--rmg-shadow-drag", theme.shadowDragColor);
-
-  target.style.setProperty("--rmg-scrollbar-track", theme.scrollbarTrackColor);
-  target.style.setProperty("--rmg-scrollbar-thumb", theme.scrollbarThumbColor);
-  target.style.setProperty(
-    "--rmg-scrollbar-thumb-hover",
-    theme.scrollbarThumbHoverColor,
+  Object.entries(themeToCssVariables(theme)).forEach(([name, value]) =>
+    target.style.setProperty(name, value),
   );
 }

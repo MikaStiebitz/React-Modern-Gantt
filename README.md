@@ -10,8 +10,8 @@ An interactive Gantt chart for React. Drag, resize and link tasks, scroll throug
 - **One time scale.** Bars, grid, header, links and markers get their position from the same function, so nothing drifts apart while you scroll, zoom or drag.
 - **Planning.** Dependencies of all four types with lag, automatic scheduling, critical path, baselines, milestones. Each of them can be switched off.
 - **Modular.** Toolbar, list, columns and dates can be moved, reordered or left out.
-- **Seven views**, from minutes to years, with infinite scroll and zoom.
-- **Seven themes and six templates**, light and dark.
+- **Eight views**, from seconds to years, with infinite scroll and zoom.
+- **Seven themes and seven templates**, light and dark.
 - **Agent ready.** Plain JSON operations, tool definitions and a compact text form of the plan for language models.
 - Works with React 17, 18 and 19. One dependency (`date-fns`).
 
@@ -220,7 +220,7 @@ const { ganttRef, exportAsPng, exportAsPdf } = useGanttExport();
 <button onClick={() => exportAsPdf("plan")}>Download PDF</button>
 ```
 
-Both packages are optional and only loaded for the first export. `jspdf` is only needed for PDF files.
+`exportAsPng("plan", { includeToday: false })` leaves out the line for today. Both packages are optional and only loaded for the first export. `jspdf` is only needed for PDF files.
 
 ## AI agents
 
@@ -243,7 +243,7 @@ There is an [llms.txt](./llms.txt) with the complete API for coding agents. It s
 
 ## Custom rendering
 
-`renderTask`, `renderTooltip`, `renderHeader`, `renderTaskList`, `renderTimelineHeader`, `renderViewModeSelector` and `getTaskColor` replace single parts. The chart keeps handling position, dragging and keyboard:
+`renderTask`, `renderTooltip`, `renderHeader`, `renderTaskList`, `renderTimelineHeader`, `renderViewModeSelector` and `getTaskColor` replace single parts. `tooltip` picks the rows of the tooltip and takes your own ones. The chart keeps handling position, dragging and keyboard:
 
 ```jsx
 <GanttChart

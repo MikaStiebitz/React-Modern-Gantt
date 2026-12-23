@@ -1,8 +1,14 @@
 import React from "react";
-import { ViewMode, type TooltipProps } from "../../types";
+import { parseDependency } from "../../core/links";
 import {
-  formatTaskDate,
+  ViewMode,
+  type GanttTooltipItem,
+  type GanttTooltipRow,
+  type TooltipProps,
+} from "../../types";
+import {
   formatTaskDuration,
+  formatTaskSpan,
   resolveLocale,
 } from "../../utils/format";
 
@@ -12,21 +18,81 @@ const ACTIONS = {
   "resize-right": "Changing end",
 } as const;
 
+const DEFAULT_ITEMS: readonly GanttTooltipItem[] = ["start", "end", "duration"];
+const NO_TASKS: never[] = [];
+
 /** Details of a task, shown while it is hovered, focused or dragged. */
 const Tooltip: React.FC<TooltipProps> = ({
   task,
+  group,
   position,
   dragType,
   showProgress = false,
   className = "",
   viewMode = ViewMode.MONTH,
+  endDateMode,
   locale,
+  items = showProgress ? [...DEFAULT_ITEMS, "progress"] : DEFAULT_ITEMS,
+  heldBy = NO_TASKS,
+  getTaskName = (id) => id,
   renderTooltip,
 }) => {
-  const dateLocale = resolveLocale(locale);
+  const { start, end } = formatTaskSpan(task, {
+    endDateMode,
+    viewMode,
+    locale: resolveLocale(locale),
+  });
+  const duration = task.milestone ? "" : formatTaskDuration(task, endDateMode);
+
+  const builtIn: Record<
+    Exclude<GanttTooltipItem, GanttTooltipRow>,
+    [label: string, value: React.ReactNode]
+  > = {
+    group: ["Group", group?.name],
+    start: [task.milestone ? "Date" : "Start", start],
+    end: ["End", task.milestone ? null : end],
+    duration: ["Duration", duration],
+    progress: [
+      "Progress",
+      typeof task.percent === "number" && !task.milestone
+        ? `${task.percent}%`
+        : null,
+    ],
+    predecessors: [
+      "After",
+      task.dependencies
+        ?.map((value) => getTaskName(parseDependency(value, task.id).from))
+        .join(", "),
+    ],
+  };
+
+  const rows = (
+    <dl className="rmg-tooltip-content" data-rmg-component="tooltip-content">
+      {items.map((item) => {
+        const [id, label, value] =
+          typeof item === "string"
+            ? [item, ...(builtIn[item] ?? ["", null])]
+            : [item.id, item.label, item.render({ task, group })];
+        if (value == null || value === "" || value === false) return null;
+        return (
+          <div
+            key={id}
+            className="rmg-tooltip-row"
+            data-rmg-component="tooltip-row"
+          >
+            <dt className="rmg-tooltip-label">{label}</dt>
+            <dd className="rmg-tooltip-value">{value}</dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+
   return (
     <div
-      className={`rmg-tooltip rmg-tooltip-visible ${className}`}
+      className={`rmg-tooltip rmg-tooltip-visible ${
+        renderTooltip ? "rmg-tooltip-custom" : ""
+      } ${className}`}
       style={{ left: `${position.x}px`, top: `${position.y}px` }}
       role="tooltip"
       data-rmg-component="tooltip"
@@ -34,11 +100,17 @@ const Tooltip: React.FC<TooltipProps> = ({
       {renderTooltip ? (
         renderTooltip({
           task,
+          group,
           position,
           dragType,
           startDate: task.startDate,
           endDate: task.endDate,
           viewMode,
+          start,
+          end,
+          duration,
+          heldBy,
+          rows,
         })
       ) : (
         <>
@@ -50,48 +122,16 @@ const Tooltip: React.FC<TooltipProps> = ({
               className="rmg-tooltip-action"
               data-rmg-component="tooltip-action"
             >
-              {ACTIONS[dragType]}
+              {heldBy.length > 0
+                ? `Held back by ${heldBy.map(({ name }) => name).join(", ")}`
+                : ACTIONS[dragType]}
             </div>
           )}
-          <dl
-            className="rmg-tooltip-content"
-            data-rmg-component="tooltip-content"
-          >
-            {task.milestone ? (
-              <TooltipRow label="Date">
-                {formatTaskDate(task.startDate, task, dateLocale)}
-              </TooltipRow>
-            ) : (
-              <>
-                <TooltipRow label="Start">
-                  {formatTaskDate(task.startDate, task, dateLocale)}
-                </TooltipRow>
-                <TooltipRow label="End">
-                  {formatTaskDate(task.endDate, task, dateLocale)}
-                </TooltipRow>
-                <TooltipRow label="Duration">
-                  {formatTaskDuration(task)}
-                </TooltipRow>
-              </>
-            )}
-            {showProgress && typeof task.percent === "number" && (
-              <TooltipRow label="Progress">{task.percent}%</TooltipRow>
-            )}
-          </dl>
+          {rows}
         </>
       )}
     </div>
   );
 };
-
-const TooltipRow: React.FC<{ label: string; children: React.ReactNode }> = ({
-  label,
-  children,
-}) => (
-  <div className="rmg-tooltip-row" data-rmg-component="tooltip-row">
-    <dt className="rmg-tooltip-label">{label}</dt>
-    <dd className="rmg-tooltip-value">{children}</dd>
-  </div>
-);
 
 export default Tooltip;

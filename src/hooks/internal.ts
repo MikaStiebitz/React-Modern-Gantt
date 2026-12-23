@@ -43,15 +43,15 @@ export function useSystemDarkMode(enabled: boolean): boolean {
   return enabled && dark;
 }
 
-/** The current time, refreshed once a minute unless a fixed date is given. */
-export function useNow(fixed: Date | null): Date {
+/** The current time, refreshed regularly unless a fixed date is given. */
+export function useNow(fixed: Date | null, interval = 60_000): Date {
   const [now, setNow] = useState(() => new Date());
   const isFixed = fixed !== null;
   useEffect(() => {
     if (isFixed) return;
-    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    const timer = window.setInterval(() => setNow(new Date()), interval);
     return () => window.clearInterval(timer);
-  }, [isFixed]);
+  }, [isFixed, interval]);
   return fixed ?? now;
 }
 

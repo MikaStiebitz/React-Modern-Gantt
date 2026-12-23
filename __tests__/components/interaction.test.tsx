@@ -119,6 +119,136 @@ test("dragging from a dot links two tasks, but never in a circle", () => {
   expect(onDependencyCreate).toHaveBeenCalledTimes(1);
 });
 
+test("tasks that touch are linked in the same direction from both sides", () => {
+  const touching: TaskGroup[] = [
+    {
+      id: "g",
+      name: "G",
+      tasks: [
+        {
+          id: "left",
+          name: "Left",
+          startDate: october(5),
+          endDate: october(8),
+        },
+        {
+          id: "right",
+          name: "Right",
+          startDate: october(9),
+          endDate: october(12),
+        },
+      ],
+    },
+  ];
+  const onTasksChange = vi.fn();
+  render(
+    <GanttChart
+      {...base}
+      tasks={touching}
+      showDependencyLinks
+      allowDependencyEdit
+      autoSchedule
+      onTasksChange={onTasksChange}
+    />,
+  );
+  const link = (from: string, side: string, to: string) => {
+    document.elementFromPoint = () => bar(to);
+    press(bar(from).querySelector(`[data-rmg-handle="link-${side}"]`)!, 500);
+    move(520);
+    release(520);
+    return onTasksChange.mock.lastCall![0][0].tasks;
+  };
+  for (const tasks of [
+    link("left", "end", "right"),
+    link("right", "start", "left"),
+  ]) {
+    expect(tasks[0]).toEqual(touching[0].tasks[0]);
+    expect(tasks[1]).toEqual({
+      ...touching[0].tasks[1],
+      dependencies: ["left"],
+    });
+  }
+  // The dots between the two must not lie on the other bar.
+  const dot = (id: string, side: string) =>
+    bar(id).querySelector(`.rmg-link-dot-${side}`);
+  expect(dot("left", "end")).toHaveClass("rmg-link-dot-inside");
+  expect(dot("right", "start")).toHaveClass("rmg-link-dot-inside");
+  expect(dot("left", "start")).not.toHaveClass("rmg-link-dot-inside");
+});
+
+test("L links the selected task to the focused one, and unlinks it again", () => {
+  function Plan() {
+    const [tasks, setTasks] = React.useState(plan);
+    return (
+      <GanttChart
+        {...base}
+        tasks={tasks}
+        onTasksChange={setTasks}
+        showDependencyLinks
+        allowDependencyEdit
+      />
+    );
+  }
+  render(<Plan />);
+  fireEvent.click(bar("one-1"));
+  fireEvent.keyDown(bar("two-2"), { key: "l" });
+  expect(document.querySelectorAll("[data-link]")).toHaveLength(1);
+  fireEvent.keyDown(bar("two-2"), { key: "l" });
+  expect(document.querySelectorAll("[data-link]")).toHaveLength(0);
+});
+
+test("dates, guide, tooltip and stored data agree while dragging", () => {
+  const onTaskUpdate = vi.fn();
+  render(<GanttChart {...base} onTaskUpdate={onTaskUpdate} />);
+  press(bar("one-1"), 500);
+  move(560);
+  const guide = document.querySelector<HTMLElement>(".rmg-drag-guide")!;
+  // One day further: 6 to 9 October, at 50 px a day.
+  expect(guide.style.left).toBe("250px");
+  expect(guide.style.width).toBe("200px");
+  const highlight = document.querySelector<HTMLElement>(
+    ".rmg-timeline-highlight",
+  )!;
+  expect(highlight.style.left).toBe("250px");
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Tue 6 Oct 2026");
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Fri 9 Oct 2026");
+  release(560);
+  expect(onTaskUpdate).toHaveBeenCalledWith(
+    "one",
+    expect.objectContaining({ startDate: october(6), endDate: october(9) }),
+  );
+  expect(document.querySelector(".rmg-drag-guide")).toBeNull();
+});
+
+test("the tooltip takes own rows, an own component, or nothing", () => {
+  const { rerender } = render(
+    <GanttChart
+      {...base}
+      tooltip={[
+        "group",
+        { id: "note", label: "Note", render: ({ task }) => `${task.name}!` },
+        { id: "empty", label: "Empty", render: () => null },
+      ]}
+    />,
+  );
+  fireEvent.focus(bar("one-1"));
+  const tooltip = () => screen.getByRole("tooltip");
+  expect(tooltip()).toHaveTextContent("Note" + "one first!");
+  expect(tooltip()).toHaveTextContent("Group" + "one");
+  expect(tooltip()).not.toHaveTextContent(/Start|Empty/);
+  rerender(
+    <GanttChart
+      {...base}
+      renderTooltip={({ group, start, duration }) =>
+        `${group!.name}: ${start}, ${duration}`
+      }
+    />,
+  );
+  expect(tooltip()).toHaveTextContent("one: Mon 5 Oct 2026, 4 days");
+  rerender(<GanttChart {...base} tooltip={false} />);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+});
+
 test("progress follows the pointer", () => {
   const onTaskUpdate = vi.fn();
   render(<GanttChart {...base} showProgress onTaskUpdate={onTaskUpdate} />);
@@ -298,6 +428,39 @@ test("the old standalone parts still work on their own", () => {
   move(550);
   release(550);
   expect(onTaskUpdate.mock.calls[0][1].startDate).toEqual(october(6));
+});
+
+test("today can be left out of an export, or be added to it", async () => {
+  let lines = -1;
+  vi.doMock("html2canvas", () => ({
+    default: async (
+      element: HTMLElement,
+      options: { onclone: (doc: Document, element: HTMLElement) => void },
+    ) => {
+      const clone = element.cloneNode(true) as HTMLElement;
+      options.onclone(document, clone);
+      lines = clone.querySelectorAll(
+        ".rmg-today-marker, .rmg-timeline-unit-current",
+      ).length;
+      return { toDataURL: () => "data:," };
+    },
+  }));
+  const ref = React.createRef<GanttChartRef>();
+  const { rerender } = render(<GanttChart ref={ref} {...base} />);
+  const count = async (includeToday?: boolean) => {
+    await act(async () => {
+      await ref.current!.getDataUrl("png", { includeToday });
+    });
+    return lines;
+  };
+  expect(await count()).toBe(2);
+  expect(await count(false)).toBe(0);
+  // The chart itself keeps its line.
+  expect(document.querySelector(".rmg-today-marker")).toBeInTheDocument();
+  rerender(<GanttChart ref={ref} {...base} showCurrentDateMarker={false} />);
+  const hidden = await count();
+  expect(await count(true)).toBeGreaterThan(hidden);
+  vi.doUnmock("html2canvas");
 });
 
 test("the ref exports, and says what is missing without the packages", async () => {

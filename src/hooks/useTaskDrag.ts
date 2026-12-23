@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
-import { resolveDrag, type DateDragType, type DragBounds } from "../core/drag";
+import {
+  resolveDrag,
+  type DateDragType,
+  type DragBounds,
+  type TaskShift,
+} from "../core/drag";
 import { getTaskSpan, toEndDate, type EndDateMode } from "../core/normalize";
-import { addSteps, countSteps, type SnapStep } from "../core/snap";
+import { addSteps, countSteps, EXACT, type SnapStep } from "../core/snap";
 import type { TimeScale } from "../core/timeScale";
-import type { DependencyLink, DependencyType, Task } from "../types/core";
+import type { DependencyLink, Task } from "../types/core";
 import type { TaskDragType } from "../types/components";
 import {
   useIsomorphicLayoutEffect,
@@ -12,10 +17,8 @@ import {
   getListInsets,
 } from "./internal";
 
-export interface DragPreview {
+export interface DragPreview extends TaskShift {
   type: DateDragType | "progress";
-  /** Snap steps the task was moved by. */
-  steps: number;
   /** The task as it will be saved when the pointer is released. */
   task: Task;
   fromGroupId: string;
@@ -44,6 +47,7 @@ export interface LinkPreview {
   /** The link that releasing the pointer would create. */
   link: Required<Pick<DependencyLink, "from" | "to" | "type">> | null;
   isAllowed: boolean;
+  pointer: { clientX: number; clientY: number };
 }
 
 interface UseTaskDragOptions {
@@ -92,6 +96,29 @@ function floorToStep(origin: Date, date: Date, snap: SnapStep): Date {
   const steps = countSteps(origin, date, snap);
   const nearest = addSteps(origin, steps, snap);
   return nearest > date ? addSteps(origin, steps - 1, snap) : nearest;
+}
+
+/**
+ * The link between a dragged dot and the bar below the pointer.
+ *
+ * The dot at the end of a bar leads out of it, the dot at the start leads into
+ * it. So it does not matter whether two tasks are connected from left to right
+ * or from right to left: the same two dots always give the same link. The far
+ * edge of the target stands for its other end.
+ */
+function getLink(
+  taskId: string,
+  fromSide: "start" | "end",
+  target: { id: string; left: number; right: number },
+  clientX: number,
+): Required<Pick<DependencyLink, "from" | "to" | "type">> {
+  const edge = Math.min(24, (target.right - target.left) / 4);
+  if (fromSide === "end") {
+    const isFarEdge = clientX > target.right - edge;
+    return { from: taskId, to: target.id, type: isFarEdge ? "FF" : "FS" };
+  }
+  const isFarEdge = clientX < target.left + edge;
+  return { from: target.id, to: taskId, type: isFarEdge ? "SS" : "FS" };
 }
 
 /** How long a finger has to rest on a task before it can be dragged. */
@@ -155,10 +182,9 @@ export function useTaskDrag(options: UseTaskDragOptions) {
       const to = bar && grid.contains(bar) ? bar.dataset.taskId : undefined;
       let next: LinkPreview["link"] = null;
       if (bar && to && to !== task.id) {
-        const rect = bar.getBoundingClientRect();
-        const isLeftHalf = current.clientX < rect.left + rect.width / 2;
-        const type = `${fromSide === "end" ? "F" : "S"}${isLeftHalf ? "S" : "F"}`;
-        next = { from: task.id, to, type: type as DependencyType };
+        const { left, right } = bar.getBoundingClientRect();
+        const target = { id: to, left, right };
+        next = getLink(task.id, fromSide, target, current.clientX);
       }
       current.link = {
         from: task.id,
@@ -167,6 +193,7 @@ export function useTaskDrag(options: UseTaskDragOptions) {
         y: current.clientY - gridRect.top,
         link: next,
         isAllowed: next !== null && (latestRef.current.canLink?.(next) ?? true),
+        pointer,
       };
       setLink(current.link);
       return;
@@ -177,11 +204,12 @@ export function useTaskDrag(options: UseTaskDragOptions) {
     const right = now.dateToX(span.end);
 
     if (current.kind === "progress") {
-      const ratio = (x - left) / Math.max(1, right - left);
+      const ratio = (x - current.grabOffset - left) / Math.max(1, right - left);
       const percent = Math.round(Math.min(1, Math.max(0, ratio)) * 100);
       current.preview = {
         type: "progress",
         steps: 0,
+        snap: EXACT,
         task: percent === task.percent ? task : { ...task, percent },
         fromGroupId: current.groupId,
         toGroupId: current.groupId,
@@ -224,6 +252,7 @@ export function useTaskDrag(options: UseTaskDragOptions) {
     current.preview = {
       type: current.kind,
       steps: result.steps,
+      snap: result.snap,
       task: result.task,
       fromGroupId: current.groupId,
       toGroupId,
@@ -438,11 +467,17 @@ export function useTaskDrag(options: UseTaskDragOptions) {
       const span = getTaskSpan(task, endDateMode);
       const edge = kind === "resize-right" ? span.end : span.start;
       const x = event.clientX - grid.getBoundingClientRect().left;
+      const grabbed =
+        kind === "progress"
+          ? now.dateToX(span.start) +
+            ((task.percent ?? 0) / 100) *
+              (now.dateToX(span.end) - now.dateToX(span.start))
+          : now.dateToX(edge);
       begin(event, {
         kind,
         task,
         groupId,
-        grabOffset: x - now.dateToX(edge),
+        grabOffset: x - grabbed,
         anchorDate: edge,
       });
     },

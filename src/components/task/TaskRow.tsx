@@ -110,6 +110,7 @@ const TaskRow: React.FC<TaskRowProps> = ({
         showName={false}
         instanceId={instanceId}
         className={className}
+        describeOptions={{ viewMode }}
         getTaskColor={getTaskColor}
         renderTask={renderTask}
         onDragStart={startDrag}

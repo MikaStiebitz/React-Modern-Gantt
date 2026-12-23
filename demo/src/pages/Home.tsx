@@ -32,7 +32,7 @@ export default function Home() {
         className="templates-teaser wrap"
         aria-labelledby="templates-title"
       >
-        <h2 id="templates-title">Six plans to start from</h2>
+        <h2 id="templates-title">Seven plans to start from</h2>
         <TemplateViewer name={template} onNameChange={setTemplate} />
       </section>
       <Agent />

@@ -12,6 +12,7 @@ export interface DateRange {
 export const MAX_UNITS = 10_000;
 
 export const DEFAULT_UNIT_WIDTH: Record<ViewMode, number> = {
+  [ViewMode.SECOND]: 72,
   [ViewMode.MINUTE]: 60,
   [ViewMode.HOUR]: 80,
   [ViewMode.DAY]: 50,
@@ -23,6 +24,7 @@ export const DEFAULT_UNIT_WIDTH: Record<ViewMode, number> = {
 
 /** Empty columns before the first and after the last task. */
 const PADDING: Record<ViewMode, number> = {
+  [ViewMode.SECOND]: 3,
   [ViewMode.MINUTE]: 3,
   [ViewMode.HOUR]: 2,
   [ViewMode.DAY]: 2,
@@ -57,6 +59,7 @@ interface BaseRangeOptions {
   now: Date;
   viewMode: ViewMode;
   minuteStep: number;
+  secondStep?: number;
   weekStartsOn: WeekStart;
   endDateMode?: EndDateMode;
 }
@@ -66,7 +69,8 @@ export function getBaseRange(
   groups: readonly TaskGroup[],
   options: BaseRangeOptions,
 ): DateRange {
-  const { startDate, endDate, viewMode, minuteStep, weekStartsOn } = options;
+  const { startDate, endDate, viewMode, minuteStep, secondStep, weekStartsOn } =
+    options;
   const tasks = getTaskRange(groups, options.endDateMode);
   const pad = PADDING[viewMode] ?? 0;
   const anchor = tasks?.start ?? endDate ?? options.now;
@@ -74,10 +78,11 @@ export function getBaseRange(
   const start =
     startDate ??
     addUnits(
-      startOfUnit(anchor, viewMode, minuteStep, weekStartsOn),
+      startOfUnit(anchor, viewMode, minuteStep, weekStartsOn, secondStep),
       tasks ? -pad : -2,
       viewMode,
       minuteStep,
+      secondStep,
     );
   const end =
     endDate ??
@@ -86,6 +91,7 @@ export function getBaseRange(
       tasks ? pad : 6,
       viewMode,
       minuteStep,
+      secondStep,
     );
   return { start, end: end > start ? end : addUnits(start, 1, viewMode) };
 }

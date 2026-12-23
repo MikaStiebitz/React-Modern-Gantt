@@ -1,9 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
 import { normalizeGroups, type EndDateMode } from "../core/normalize";
-import { shiftTaskBySteps } from "../core/drag";
+import { shiftTaskBySteps, type TaskShift } from "../core/drag";
 import type { ResolvedLink } from "../core/links";
 import { getSuccessors, pushDependents } from "../core/schedule";
-import type { SnapStep } from "../core/snap";
 import type { Task, TaskGroup, TaskGroupInput } from "../types/core";
 
 /** Replaces a task, and moves it to another group when `to` differs. */
@@ -35,8 +34,8 @@ export interface TaskChange {
   task: Task;
   from: string;
   to?: string;
-  /** Moves these tasks by the same number of steps. */
-  together?: { ids: Iterable<string>; steps: number; snap: SnapStep };
+  /** Moves these tasks by the same distance. */
+  together?: TaskShift & { ids: Iterable<string> };
 }
 
 export interface ScheduleOptions {
@@ -52,6 +51,7 @@ export function applyChange(
   groups: TaskGroup[],
   change: TaskChange,
   schedule: ScheduleOptions | null,
+  endDateMode?: EndDateMode,
 ): { groups: TaskGroup[]; task: Task; others: Placed[] } {
   const { task, from, to = from, together } = change;
   let next = replaceTask(groups, task, from, to);
@@ -70,7 +70,13 @@ export function applyChange(
             ...group,
             tasks: group.tasks.map((other) =>
               moving.has(other.id) && !other.locked
-                ? shiftTaskBySteps(other, "move", together.steps, together.snap)
+                ? shiftTaskBySteps(
+                    other,
+                    "move",
+                    together.steps,
+                    together.snap,
+                    endDateMode,
+                  )
                 : other,
             ),
           }

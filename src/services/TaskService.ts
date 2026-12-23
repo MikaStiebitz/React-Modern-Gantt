@@ -296,7 +296,7 @@ export class TaskService {
       }
 
       // Apply view mode specific adjustments for minimum width
-      const minWidthByViewMode = {
+      const minWidthByViewMode: Partial<Record<ViewMode, number>> = {
         [ViewMode.MINUTE]: 10, // Narrower for minute view
         [ViewMode.HOUR]: 15, // Narrow for hour view
         [ViewMode.DAY]: 20,
@@ -307,7 +307,7 @@ export class TaskService {
       };
 
       // Ensure minimum width
-      const minWidth = minWidthByViewMode[viewMode] || 20;
+      const minWidth = minWidthByViewMode[viewMode] || 10;
       widthPx = Math.max(minWidth, widthPx);
 
       // Ensure not extending beyond timeline

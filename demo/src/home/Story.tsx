@@ -4,7 +4,7 @@ import { GanttChart, type GanttChartProps } from "react-modern-gantt";
 import { Code } from "../components/Code";
 import { useColorMode } from "../lib/colorMode";
 import { prefersReducedMotion, usePhone } from "../lib/media";
-import { createPlan, phoneRange } from "./plan";
+import { createPlan, storyRange } from "./plan";
 
 interface Step {
   title: string;
@@ -54,7 +54,6 @@ const STEPS: Step[] = [
       timelineHeaderPosition: "bottom",
       taskLabels: "above",
       theme: "minimal",
-      showBaselines: true,
     },
     code: `<GanttChart
   tasks={tasks}
@@ -116,10 +115,10 @@ export function Story() {
           <GanttChart
             tasks={tasks}
             onTasksChange={setTasks}
-            {...phoneRange}
+            {...storyRange}
             viewMode="week"
             toolbar={false}
-            unitWidth={isPhone ? 48 : 88}
+            unitWidth={isPhone ? 52 : undefined}
             density={isPhone ? "comfortable" : "spacious"}
             focusMode={false}
             showProgress

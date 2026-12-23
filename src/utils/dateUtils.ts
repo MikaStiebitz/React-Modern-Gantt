@@ -109,6 +109,12 @@ export function getDuration(
     const laterDate = start < end ? end : start;
 
     switch (viewMode) {
+      case ViewMode.SECOND: {
+        const seconds = Math.round(
+          (laterDate.getTime() - earlierDate.getTime()) / 1000,
+        );
+        return { value: seconds, unit: seconds === 1 ? "second" : "seconds" };
+      }
       case ViewMode.MINUTE: {
         const diffMinutes = Math.round(
           (laterDate.getTime() - earlierDate.getTime()) / (1000 * 60),

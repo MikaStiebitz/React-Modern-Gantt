@@ -17,7 +17,7 @@ export type GanttLayout = "packed" | "stacked" | "tree";
 export type GanttTaskLabels = "inside" | "above" | "outside" | "none";
 
 /** Space for names above the bars. */
-const LABEL_HEIGHT = 18;
+export const LABEL_HEIGHT = 18;
 /** Height of a group name that is shown inside the timeline. */
 export const LANE_HEADER_HEIGHT = 32;
 export const DEFAULT_ROW_HEIGHT = 40;

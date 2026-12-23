@@ -244,6 +244,12 @@ svg {
   text-decoration: none;
   white-space: nowrap;
 }
+/* The smallest phones only have room for the logo. The link has a label. */
+@media (max-width: 359px) {
+  .brand span {
+    display: none;
+  }
+}
 .site-tools {
   display: flex;
   margin-left: auto;
@@ -251,6 +257,43 @@ svg {
 }
 .wide-only {
   display: none;
+}
+#site-nav .project-links {
+  display: flex;
+  gap: 0.5rem;
+  margin-left: -0.65rem;
+}
+.project-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.65rem;
+  border-radius: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+.project-links a:hover {
+  background: color-mix(in oklch, currentColor 9%, transparent);
+}
+.project-links svg {
+  height: 1.25rem;
+  width: auto;
+}
+.project-links a:last-child svg {
+  height: 0.8rem;
+}
+.stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.stars svg {
+  height: 0.9rem;
 }
 #site-nav {
   position: absolute;
@@ -598,6 +641,11 @@ svg {
 }
 .story-stage .rmg-gantt-chart {
   view-transition-name: story-chart;
+}
+/* The theme without a frame has no background of its own either. */
+.story-stage .rmg-gantt-chart[data-rmg-theme="minimal"] {
+  --rmg-bg-color: var(--paper);
+  --rmg-surface-color: var(--paper);
 }
 ::view-transition {
   pointer-events: none;
@@ -1194,7 +1242,10 @@ svg {
     display: none;
   }
   .wide-only {
-    display: grid;
+    display: flex;
+  }
+  #site-nav .narrow-only {
+    display: none;
   }
   #site-nav {
     position: static;
@@ -1337,4 +1388,22 @@ svg {
   .page-today {
     display: none;
   }
+}
+
+/* The own tooltip in the docs. */
+.ticket {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.85rem;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+.ticket progress {
+  width: 100%;
+  height: 0.4rem;
+  accent-color: var(--ink);
 }

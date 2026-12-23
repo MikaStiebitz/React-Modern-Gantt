@@ -2,27 +2,22 @@ import { addDays } from "date-fns";
 import type { DependencyLink, Task, TaskGroup } from "../types/core";
 import { DAY_MS, isMidnight, wallTime } from "./dates";
 import { resolveLinks } from "./links";
-import { getTaskSpan, type EndDateMode } from "./normalize";
+import { getTaskSpan, withTaskSpan, type EndDateMode } from "./normalize";
 
 type Links = readonly DependencyLink[];
 
 /** Moves both ends of a task, keeping its length. */
-function shiftTask(task: Task, from: Date, to: Date): Task {
-  const days = (wallTime(to) - wallTime(from)) / DAY_MS;
-  if (isMidnight(task.startDate)) {
-    const wholeDays = Math.ceil(days);
-    return {
-      ...task,
-      startDate: addDays(task.startDate, wholeDays),
-      endDate: addDays(task.endDate, wholeDays),
-    };
+function shiftTask(task: Task, from: Date, to: Date, mode?: EndDateMode): Task {
+  const { start, end } = getTaskSpan(task, mode);
+  // A task made of whole days stays one.
+  if (isMidnight(start) && isMidnight(end)) {
+    const days = Math.ceil((wallTime(to) - wallTime(from)) / DAY_MS);
+    const span = { start: addDays(start, days), end: addDays(end, days) };
+    return withTaskSpan(task, span, mode);
   }
   const ms = to.getTime() - from.getTime();
-  return {
-    ...task,
-    startDate: new Date(task.startDate.getTime() + ms),
-    endDate: new Date(task.endDate.getTime() + ms),
-  };
+  const shift = (date: Date) => new Date(date.getTime() + ms);
+  return withTaskSpan(task, { start: shift(start), end: shift(end) }, mode);
 }
 
 /** Finds a dependency cycle and returns its task ids, or null. */
@@ -122,7 +117,7 @@ export function pushDependents(
     if (current >= limit) return false;
     tasks.set(link.to, {
       ...target,
-      task: shiftTask(target.task, current, limit),
+      task: shiftTask(target.task, current, limit, options.endDateMode),
     });
     moved.add(link.to);
     return true;

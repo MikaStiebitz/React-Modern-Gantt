@@ -3,13 +3,20 @@ import { isMidnight } from "../core/dates";
 import { resolveLinks } from "../core/links";
 import { getTaskSpan, normalizeGroups } from "../core/normalize";
 import { getCriticalPath } from "../core/schedule";
-import { DAY_MS, wallTime } from "../core/dates";
+import { DAY_MS, HOUR_MS, wallTime } from "../core/dates";
+import { formatTaskDuration } from "../utils/format";
 import type { Task, TaskGroup, TaskGroupInput } from "../types/core";
 
 /** Local date, without a time when it is midnight. The inverse of `toDate`. */
 export function toDateString(date: Date): string {
   if (!isValid(date)) return "";
-  return format(date, isMidnight(date) ? "yyyy-MM-dd" : "yyyy-MM-dd'T'HH:mm");
+  if (isMidnight(date)) return format(date, "yyyy-MM-dd");
+  const time = date.getMilliseconds()
+    ? "HH:mm:ss.SSS"
+    : date.getSeconds()
+      ? "HH:mm:ss"
+      : "HH:mm";
+  return format(date, `yyyy-MM-dd'T'${time}`);
 }
 
 /** Turns a plan into plain JSON data that `parseGantt` reads back. */
@@ -93,11 +100,14 @@ function describe(task: Task, now: Date): string {
     facts.push(`milestone on ${toDateString(task.startDate)}`);
   } else {
     const days = (wallTime(span.end) - wallTime(span.start)) / DAY_MS;
+    const hours = (span.end.getTime() - span.start.getTime()) / HOUR_MS;
     facts.push(
       `${toDateString(task.startDate)} to ${toDateString(task.endDate)}`,
       Number.isInteger(days)
         ? plural(days, "day")
-        : plural(Math.round(days * 24 * 10) / 10, "hour"),
+        : Number.isInteger(hours * 10)
+          ? plural(hours, "hour")
+          : formatTaskDuration(task),
     );
   }
   if (task.percent !== undefined) facts.push(`${task.percent}% done`);

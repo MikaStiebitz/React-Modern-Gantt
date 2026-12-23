@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
-import { format, type Locale } from "date-fns";
 import { getTaskRange } from "../../core/range";
-import type { EndDateMode } from "../../core/normalize";
+import { toEndDate } from "../../core/normalize";
 import { parseDependency } from "../../core/links";
 import type {
   GanttColumn,
@@ -9,32 +8,26 @@ import type {
   Task,
   TaskGroup,
 } from "../../types";
-import { formatTaskDuration, hasTime } from "../../utils/format";
+import {
+  formatTaskCells,
+  formatTaskDuration,
+  isTimeView,
+  type FormatOptions,
+} from "../../utils/format";
 
-interface Context {
-  locale?: Locale;
-  endDateMode?: EndDateMode;
-}
-
-/** Short, because columns are narrow. Shifts show their time instead. */
-function formatCell(date: Date, task: Task, locale?: Locale): string {
-  return hasTime(task)
-    ? format(date, "p", { locale })
-    : format(date, "d MMM", { locale });
-}
+type Context = FormatOptions;
 
 /** A group reads like one long task from its first to its last day. */
 function asTask(group: TaskGroup, context: Context): Task | null {
   if (group.tasks.length === 0) return null;
   const range = getTaskRange([group], context.endDateMode);
   if (!range) return null;
-  const last = group.tasks.reduce((a, b) => (b.endDate > a.endDate ? b : a));
   const known = group.tasks.filter(({ percent }) => percent !== undefined);
   return {
     id: group.id,
     name: group.name,
     startDate: range.start,
-    endDate: last.endDate,
+    endDate: toEndDate(range.start, range.end, context.endDateMode),
     percent: known.length
       ? Math.round(
           known.reduce((sum, task) => sum + (task.percent ?? 0), 0) /
@@ -67,17 +60,18 @@ export function resolveColumns(
       header: "Start",
       width: 72,
       align: "left",
-      render: forTask((t) => formatCell(t.startDate, t, context.locale)),
+      render: forTask((t) => formatTaskCells(t, context).start),
     },
     end: {
       header: "End",
       width: 72,
       align: "left",
-      render: forTask((t) => formatCell(t.endDate, t, context.locale)),
+      render: forTask((t) => formatTaskCells(t, context).end),
     },
     duration: {
       header: "Duration",
-      width: 76,
+      // "12 min 30 s" needs more room than "12 days".
+      width: isTimeView(context.viewMode) ? 108 : 76,
       align: "right",
       render: forTask((t) =>
         t.milestone ? "" : formatTaskDuration(t, context.endDateMode),

@@ -1,6 +1,6 @@
 # Views, scrolling and zoom
 
-Seven views from minutes to years, without a fixed beginning or end if you like.
+Eight views from seconds to years, without a fixed beginning or end if you like.
 
 ```example endless
 
@@ -8,9 +8,11 @@ Seven views from minutes to years, without a fixed beginning or end if you like.
 
 ## Views
 
-`viewMode` is `"minute"`, `"hour"`, `"day"`, `"week"`, `"month"`, `"quarter"` or `"year"`. `viewModes` decides which of them people can choose. Set it to `false` to hide the switch.
+`viewMode` is `"second"`, `"minute"`, `"hour"`, `"day"`, `"week"`, `"month"`, `"quarter"` or `"year"`. `viewModes` decides which of them people can choose. Set it to `false` to hide the switch.
 
-In the minute view, `minuteStep` sets how many minutes one column has.
+In the minute view, `minuteStep` sets how many minutes one column has. In the second view, `secondStep` does the same for seconds. Both are 5 if you do not set them.
+
+The dates, the bars, the tooltip and your data always show the same time. In views with whole days, an end date includes its day. As soon as a task has a time, both ends are exact.
 
 ## Visible range
 

@@ -90,12 +90,37 @@ export interface TaskRenderProps {
 
 export interface TooltipRenderProps {
   task: Task;
+  group?: TaskGroup;
   position: { x: number; y: number };
   dragType: "move" | "resize-left" | "resize-right" | null;
   startDate: Date;
   endDate: Date;
   viewMode: ViewMode;
+  /** Start, end and length as text, as precise as the current view. */
+  start: string;
+  end: string;
+  duration: string;
+  /** Tasks that keep a dragged task from moving further. */
+  heldBy: Task[];
+  /** The rows of the built-in tooltip, to put into your own frame. */
+  rows: React.ReactNode;
 }
+
+/** An own row in the tooltip. Nothing is shown when `render` returns null. */
+export interface GanttTooltipRow {
+  id: string;
+  label: string;
+  render: (props: { task: Task; group?: TaskGroup }) => React.ReactNode;
+}
+
+export type GanttTooltipItem =
+  | "group"
+  | "start"
+  | "end"
+  | "duration"
+  | "progress"
+  | "predecessors"
+  | GanttTooltipRow;
 
 export interface ViewModeSelectorRenderProps {
   activeMode: ViewMode;
@@ -170,6 +195,8 @@ export interface GanttChartProps {
   movementThreshold?: number;
   animationSpeed?: number;
   minuteStep?: number; // For minute view granularity (e.g., 5, 10, 15 minutes)
+  /** Seconds per column in the second view. Default: 5 */
+  secondStep?: number;
 
   // Infinite scroll feature
   infiniteScroll?: boolean; // Enable automatic timeline extension
@@ -277,8 +304,9 @@ export interface GanttChartProps {
   /** Snap step in minutes for dragging. Shorthand for `snap`. */
   timeStep?: number;
   /**
-   * Step that moved and resized tasks snap to. `"auto"` follows the view mode
-   * (whole days from the day view up), `"none"` turns snapping off.
+   * Step that moved and resized tasks snap to. `"auto"` follows the view mode:
+   * whole days from the day view up, below that round times that get finer the
+   * further people zoom in. `"none"` turns snapping off.
    */
   snap?: SnapOption;
   /** Whether an `endDate` at midnight includes that day. Default: `"auto"`. */
@@ -293,7 +321,8 @@ export interface GanttChartProps {
   allowRegroup?: boolean;
   /**
    * Lets people connect tasks by dragging from the dot at either end of a bar,
-   * and remove links by clicking them. Needs `showDependencyLinks`. Default: false
+   * and remove links by clicking them. The end leads to the next task, the
+   * start comes from the one before. Needs `showDependencyLinks`. Default: false
    */
   allowDependencyEdit?: boolean;
   /**
@@ -313,6 +342,12 @@ export interface GanttChartProps {
   markers?: GanttMarker[];
   /** Width of the list on the left. Default: 168 (260 in the tree layout) */
   taskListWidth?: number | string;
+  /**
+   * Rows of the tooltip, in this order, or `false` for no tooltip. Use
+   * `renderTooltip` to replace it. Default: start, end, duration and, with
+   * `showProgress`, the progress
+   */
+  tooltip?: false | readonly GanttTooltipItem[];
   /** Shown instead of the rows when there are no groups. */
   emptyState?: React.ReactNode;
   maxHeight?: string | number; // Max height for the chart body (enables vertical scrolling with sticky headers)
@@ -415,6 +450,8 @@ export interface TaskItemProps {
   labels?: GanttTaskLabels;
   /** Shows the dots that start a dependency link. */
   allowLinking?: boolean;
+  /** Ends with another bar right next to them. The dots move inside there. */
+  crowded?: { start: boolean; end: boolean };
   /** Text for screen readers. Default: the task name */
   ariaLabel?: string;
   /** Starts a drag. Covers mouse, touch and pen. */
@@ -452,6 +489,12 @@ export interface TooltipProps {
   locale?: string | Locale;
   className?: string;
   viewMode?: ViewMode;
+  group?: TaskGroup;
+  endDateMode?: EndDateMode;
+  /** Rows to show, in this order. */
+  items?: readonly GanttTooltipItem[];
+  heldBy?: Task[];
+  getTaskName?: (taskId: string) => string;
   renderTooltip?: (props: TooltipRenderProps) => React.ReactNode;
 }
 

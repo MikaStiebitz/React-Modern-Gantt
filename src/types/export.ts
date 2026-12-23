@@ -105,6 +105,12 @@ export interface ExportOptions {
   includeTitle?: boolean;
 
   /**
+   * Whether to include the line for today and its highlight in the dates.
+   * The default is what the chart shows (`showCurrentDateMarker`).
+   */
+  includeToday?: boolean;
+
+  /**
    * PDF-specific options
    */
   pdfOptions?: PdfExportOptions;

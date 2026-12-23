@@ -37,6 +37,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
   isCritical = false,
   allowLinking = false,
   hasOutgoingLink = false,
+  crowded,
   labels = "inside",
   editMode,
   allowProgressEdit = true,
@@ -194,22 +195,33 @@ const TaskItem: React.FC<TaskItemProps> = ({
     .filter(Boolean)
     .join(" ");
 
+  // Otherwise the dot would lie on the neighbour and look like one of its own.
+  const dotInside = (side: "start" | "end") =>
+    crowded?.[side] && !task.milestone && widthPx >= 64
+      ? "rmg-link-dot-inside"
+      : "";
   const linkDots = allowLinking && canEdit && onPointerDown && (
     <>
       <span
-        className="rmg-link-dot rmg-link-dot-start"
+        className={`rmg-link-dot rmg-link-dot-start ${dotInside("start")}`}
         onPointerDown={start("link-start")}
-        title="Drag to another task to link the start"
+        title="Drag to the task that comes before"
         data-rmg-handle="link-start"
       />
       <span
-        className="rmg-link-dot rmg-link-dot-end"
+        className={`rmg-link-dot rmg-link-dot-end ${dotInside("end")}`}
         onPointerDown={start("link-end")}
-        title="Drag to another task to link the end"
+        title="Drag to the task that comes next"
         data-rmg-handle="link-end"
       />
     </>
   );
+
+  // The dot sits on the edge of the finished part, but clear of other handles.
+  // It moves to the lower edge where it would cover the name or a short bar.
+  const isDotCentred = labels !== "inside" && widthPx >= 72;
+  const dotInset = (side: "start" | "end") =>
+    dotInside(side) && isDotCentred ? 40 : Math.min(16, widthPx / 2);
 
   const nameClass = getNameClass(labels, task.name || "", widthPx);
 
@@ -264,8 +276,12 @@ const TaskItem: React.FC<TaskItemProps> = ({
 
       {canEditProgress && (
         <div
-          className="rmg-progress-handle"
-          style={{ left: `${percent}%` }}
+          className={`rmg-progress-handle ${
+            isDotCentred ? "rmg-progress-handle-centred" : ""
+          }`}
+          style={{
+            left: `clamp(${dotInset("start")}px, ${percent}%, calc(100% - ${dotInset("end")}px))`,
+          }}
           onPointerDown={startProgress}
           onMouseDown={(event) => event.stopPropagation()}
           title="Drag to adjust progress"

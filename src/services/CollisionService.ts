@@ -111,6 +111,8 @@ export class CollisionService {
     const day = 24 * hour;
 
     switch (viewMode) {
+      case ViewMode.SECOND:
+        return 0;
       case ViewMode.MINUTE:
         return minute / 2; // 30 seconds buffer for minute view
       case ViewMode.HOUR:

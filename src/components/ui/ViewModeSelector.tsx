@@ -2,6 +2,7 @@ import React from "react";
 import { ViewMode, type ViewModeSelectorRenderProps } from "../../types";
 
 const LABELS: Record<ViewMode, string> = {
+  [ViewMode.SECOND]: "Second",
   [ViewMode.MINUTE]: "Minute",
   [ViewMode.HOUR]: "Hour",
   [ViewMode.DAY]: "Day",
@@ -14,7 +15,7 @@ const LABELS: Record<ViewMode, string> = {
 const ALL_MODES = Object.keys(LABELS) as ViewMode[];
 
 /** Shown unless `viewModes` says otherwise: everything from days up. */
-export const STANDARD_VIEW_MODES = ALL_MODES.slice(2);
+export const STANDARD_VIEW_MODES = ALL_MODES.slice(3);
 
 /** Switches between the timeline views. */
 const ViewModeSelector: React.FC<ViewModeSelectorRenderProps> = ({

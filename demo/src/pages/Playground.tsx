@@ -88,8 +88,13 @@ export function Plan() {
 }`;
 }
 
-const range = ({ startDate, endDate }: Pick<Task, "startDate" | "endDate">) =>
-  `${format(startDate, "d MMM")} to ${format(endDate, "d MMM")}`;
+const range = ({ startDate, endDate }: Pick<Task, "startDate" | "endDate">) => {
+  const isMidnight = [startDate, endDate].every(
+    (date) => format(date, "HH:mm:ss") === "00:00:00",
+  );
+  const pattern = isMidnight ? "d MMM" : "d MMM HH:mm:ss";
+  return `${format(startDate, pattern)} to ${format(endDate, pattern)}`;
+};
 
 function Workbench({ name }: { name: GanttTemplateName }) {
   const colorMode = useColorMode();
@@ -100,6 +105,7 @@ function Workbench({ name }: { name: GanttTemplateName }) {
   const [template] = useState(() => createTemplate(name));
   const gantt = useGanttState(template.tasks);
   const { ganttRef, exportChart } = useGanttExport();
+  const [includeToday, setIncludeToday] = useState(true);
   const [message, setMessage] = useState(
     "Change something in the chart or in the settings.",
   );
@@ -141,6 +147,7 @@ function Workbench({ name }: { name: GanttTemplateName }) {
     const result = await exportChart({
       format: type,
       filename: `gantt-${name}`,
+      includeToday,
     });
     setMessage(
       result.success
@@ -296,6 +303,19 @@ function Workbench({ name }: { name: GanttTemplateName }) {
             </div>
           </details>
         ))}
+        <details open={isWide}>
+          <summary>
+            Export
+            <ChevronDown aria-hidden />
+          </summary>
+          <div className="play-fields">
+            <Switch
+              label="Line for today in the file"
+              checked={includeToday}
+              onChange={setIncludeToday}
+            />
+          </div>
+        </details>
         <button
           type="button"
           className="button quiet"

@@ -95,3 +95,5 @@ export function createPlan(): TaskGroup[] {
 export const planRange = { startDate: day(-7), endDate: day(62) };
 /** On a phone the whole plan should fit, so there is no empty week before it. */
 export const phoneRange = { startDate: day(0), endDate: day(55) };
+/** Seven weeks, which fill the chart of the story without scrolling. */
+export const storyRange = { startDate: day(0), endDate: day(48) };

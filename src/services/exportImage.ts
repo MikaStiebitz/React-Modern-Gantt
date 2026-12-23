@@ -78,12 +78,25 @@ const HIDDEN_IN_EXPORT = [
 function prepareClone(
   clonedDocument: Document,
   root: HTMLElement,
-  options: { padding: number; includeTitle: boolean; background: string },
+  options: {
+    padding: number;
+    includeTitle: boolean;
+    includeToday: boolean;
+    background: string;
+  },
 ): void {
   root
     .querySelectorAll<HTMLElement>(HIDDEN_IN_EXPORT)
     .forEach((element) => element.remove());
   if (!options.includeTitle) root.querySelector(".rmg-header")?.remove();
+  if (!options.includeToday) {
+    root
+      .querySelectorAll(".rmg-today-marker:not(.rmg-marker)")
+      .forEach((line) => line.remove());
+    root
+      .querySelectorAll(".rmg-timeline-unit-current")
+      .forEach((unit) => unit.classList.remove("rmg-timeline-unit-current"));
+  }
 
   const scroller = root.querySelector<HTMLElement>(".rmg-container");
   if (scroller) {
@@ -199,6 +212,7 @@ export async function renderToCanvas(
     scale = 2,
     padding = 20,
     includeTitle = true,
+    includeToday = true,
     backgroundColor = "#ffffff",
   } = options;
 
@@ -240,6 +254,7 @@ export async function renderToCanvas(
         prepareClone(clonedDocument, clonedElement, {
           padding,
           includeTitle,
+          includeToday,
           background: backgroundColor,
         }),
     });

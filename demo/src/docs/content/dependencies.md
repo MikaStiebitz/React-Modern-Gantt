@@ -6,7 +6,16 @@ Links show which task waits for another one. They can be only drawn, edited by h
 
 ```
 
-Drag **Plan** to a later date and watch the rest. To add a link, drag from the dot at the end of a bar to another bar. To remove one, click its line, or focus it and press Delete.
+Drag **Plan** to a later date and watch the rest. To remove a link, click its line, or focus it and press Delete.
+
+## Connecting tasks
+
+- Drag from the dot at the **end** of a bar to the task that comes next.
+- Or drag from the dot at the **start** to the task that comes before. Both give the same link.
+- Let go at the far edge of the other bar to link end with end, or start with start.
+- With the keyboard, select the first task with Enter, go to the second one and press L. L again removes the link.
+
+A label says what the link will do before you let go. If a task cannot move because it waits for another one, the tooltip names that task.
 
 ## Three separate switches
 

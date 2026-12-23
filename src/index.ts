@@ -67,6 +67,8 @@ export type {
   GanttColumn,
   GanttColumnDefinition,
   GanttToolbarItem,
+  GanttTooltipItem,
+  GanttTooltipRow,
 
   // Export types
   ExportFormat,

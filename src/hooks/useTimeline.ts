@@ -28,6 +28,7 @@ interface UseTimelineOptions {
   /** Widen the columns when a fixed range is narrower than the chart. */
   stretch: boolean;
   minuteStep: number;
+  secondStep: number;
   weekStartsOn: WeekStart;
   infinite: boolean;
   now: Date;
@@ -75,6 +76,7 @@ export function useTimeline(options: UseTimelineOptions): Timeline {
     controlledStart,
     controlledEnd,
     minuteStep,
+    secondStep,
     weekStartsOn,
     renderAll,
   } = options;
@@ -120,6 +122,7 @@ export function useTimeline(options: UseTimelineOptions): Timeline {
         end,
         unitWidth,
         minuteStep,
+        secondStep,
         weekStartsOn,
       });
 
@@ -168,6 +171,7 @@ export function useTimeline(options: UseTimelineOptions): Timeline {
     baseEnd,
     extended,
     minuteStep,
+    secondStep,
     weekStartsOn,
     viewportWidth,
     controlledEnd,
@@ -213,7 +217,7 @@ export function useTimeline(options: UseTimelineOptions): Timeline {
 
     const amount = Math.max(4, Math.ceil((2 * width) / now.unitWidth));
     const add = (date: Date, units: number) =>
-      addUnits(date, units, now.viewMode, now.minuteStep);
+      addUnits(date, units, now.viewMode, now.minuteStep, now.secondStep);
     let { start, end } = now;
     if (direction === "left") start = add(start, -amount);
     else end = add(end, amount);
@@ -274,7 +278,7 @@ export function useTimeline(options: UseTimelineOptions): Timeline {
       // Make sure the target exists before scrolling there.
       const units = Math.ceil(margin / now.unitWidth) + 1;
       const add = (from: Date, amount: number) =>
-        addUnits(from, amount, now.viewMode, now.minuteStep);
+        addUnits(from, amount, now.viewMode, now.minuteStep, now.secondStep);
       const near = { start: add(date, -units), end: add(date, units) };
       const joined = {
         start: near.start < now.start ? near.start : now.start,

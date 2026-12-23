@@ -10,6 +10,8 @@ The core was rewritten. Every position now comes from a single time scale instea
 - Infinite scroll works in both directions, keeps every date in place and stays fast.
 - Dragging and resizing move by whole steps and never change the length of a task by accident.
 - Names stay inside their bars.
+- In the hour and minute view, dates, bars, tooltip and data always agree. Tasks snap to round times.
+- Linking two tasks that touch no longer creates the link in the wrong direction.
 - Group icons are sanitized. Before, markup from `icon` was inserted as it was.
 
 ### Added
@@ -19,6 +21,9 @@ The core was rewritten. Every position now comes from a single time scale instea
 - Themes: `theme` with `glass`, `aurora`, `minimal`, `soft`, `contrast`, `blueprint` or your own tokens, and `colorMode`.
 - Editing: `onTasksChange`, `allowRegroup`, `onTaskCreate`, `onTaskDelete`, `snap`, moving several tasks, keyboard control.
 - Touch: swiping always scrolls. Hold a task, or tap it first, to move it. The layout adapts to the width of the chart.
+- A second view with `secondStep`, and steps down to seconds.
+- `tooltip` for own rows, and more data for `renderTooltip`.
+- `includeToday` for exports.
 - `allowZoom`, `markers`, `milestone`, `locked`, dates as strings.
 - `useGanttState` with undo and redo.
 - `react-modern-gantt/templates`, `/agent` and `/core`.

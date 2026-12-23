@@ -211,6 +211,75 @@ function shifts(now: Date): TemplateProps {
   };
 }
 
+function rundown(now: Date): TemplateProps {
+  const doors = addMinutes(startOfDay(now), 20 * 60);
+  /** Minutes and seconds after eight, written like on a stopwatch. */
+  const at = (clock: string) => {
+    const [minutes, seconds] = clock.split(":").map(Number);
+    return new Date(doors.getTime() + (minutes * 60 + seconds) * 1000);
+  };
+  const cue = (
+    id: string,
+    name: string,
+    from: string,
+    to: string,
+    color: string,
+    dependencies?: string[],
+  ): Task => ({
+    id,
+    name,
+    startDate: at(from),
+    endDate: at(to),
+    color,
+    dependencies,
+  });
+  return {
+    title: "Live show",
+    headerLabel: "Crew",
+    theme: "blueprint",
+    columns: ["start", "duration"],
+    layout: "tree",
+    density: "compact",
+    toolbar: ["title", "spacer", "zoom", "viewModes"],
+    viewMode: ViewMode.MINUTE,
+    viewModes: [ViewMode.SECOND, ViewMode.MINUTE],
+    minuteStep: 1,
+    showDependencyLinks: true,
+    allowDependencyEdit: true,
+    autoSchedule: "push",
+    startDate: doors,
+    endDate: at("14:00"),
+    tasks: [
+      {
+        id: "stage",
+        name: "Stage",
+        tasks: [
+          cue("welcome", "Welcome", "0:45", "2:15", BLUE, ["titles"]),
+          cue("talk", "Interview", "3:00", "7:30", BLUE, ["film"]),
+          cue("band", "Band", "8:10", "12:20", BLUE, ["change"]),
+        ],
+      },
+      {
+        id: "video",
+        name: "Video",
+        tasks: [
+          cue("titles", "Titles", "0:00", "0:45", ROSE),
+          cue("film", "Short film", "2:15", "3:00", ROSE, ["welcome"]),
+          cue("credits", "Credits", "12:20", "13:05", ROSE, ["band"]),
+        ],
+      },
+      {
+        id: "light",
+        name: "Light",
+        tasks: [
+          cue("change", "Scene change", "7:30", "8:10", AMBER, ["talk"]),
+          cue("strobe", "Finale", "11:35", "12:20", AMBER),
+        ],
+      },
+    ],
+  };
+}
+
 function launch(now: Date): TemplateProps {
   const { task, milestone, group } = planner(
     startOfWeek(now, { weekStartsOn: 1 }),
@@ -405,7 +474,15 @@ function thesis(now: Date): TemplateProps {
   };
 }
 
-const TEMPLATES = { roadmap, sprint, shifts, launch, construction, thesis };
+const TEMPLATES = {
+  roadmap,
+  sprint,
+  shifts,
+  rundown,
+  launch,
+  construction,
+  thesis,
+};
 
 export type GanttTemplateName = keyof typeof TEMPLATES;
 
@@ -433,6 +510,12 @@ export const ganttTemplates: GanttTemplateInfo[] = [
     title: "Shift plan",
     description:
       "One day in steps of 30 minutes, with the hours of every person on the right.",
+  },
+  {
+    name: "rundown",
+    title: "Live show",
+    description:
+      "A quarter of an hour, planned to the second. What comes next moves along.",
   },
   {
     name: "launch",

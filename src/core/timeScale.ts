@@ -7,13 +7,14 @@ import {
   differenceInCalendarMonths,
   startOfDay,
   startOfHour,
+  startOfMinute,
   startOfMonth,
   startOfQuarter,
   startOfWeek,
   startOfYear,
 } from "date-fns";
 import { ViewMode } from "../types/enums";
-import { HOUR_MS, MINUTE_MS } from "./dates";
+import { HOUR_MS, MINUTE_MS, SECOND_MS } from "./dates";
 
 export type WeekStart = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -27,6 +28,8 @@ export interface TimeScaleOptions {
   unitWidth: number;
   /** Minutes per column in the minute view. */
   minuteStep?: number;
+  /** Seconds per column in the second view. */
+  secondStep?: number;
   weekStartsOn?: WeekStart;
 }
 
@@ -59,6 +62,7 @@ export interface TimeScale {
   readonly unitCount: number;
   readonly width: number;
   readonly minuteStep: number;
+  readonly secondStep: number;
   readonly weekStartsOn: WeekStart;
   dateToX(date: Date): number;
   xToDate(x: number): Date;
@@ -73,8 +77,15 @@ export function startOfUnit(
   viewMode: ViewMode,
   minuteStep = 5,
   weekStartsOn: WeekStart = 1,
+  secondStep = 5,
 ): Date {
   switch (viewMode) {
+    case ViewMode.SECOND: {
+      const minute = startOfMinute(date);
+      const step = secondStep * SECOND_MS;
+      const offset = date.getTime() - minute.getTime();
+      return new Date(minute.getTime() + Math.floor(offset / step) * step);
+    }
     case ViewMode.MINUTE: {
       const hour = startOfHour(date);
       const step = minuteStep * MINUTE_MS;
@@ -102,8 +113,11 @@ export function addUnits(
   amount: number,
   viewMode: ViewMode,
   minuteStep = 5,
+  secondStep = 5,
 ): Date {
   switch (viewMode) {
+    case ViewMode.SECOND:
+      return new Date(date.getTime() + amount * secondStep * SECOND_MS);
     case ViewMode.MINUTE:
       return addMinutes(date, amount * minuteStep);
     case ViewMode.HOUR:
@@ -125,16 +139,28 @@ export function createTimeScale(options: TimeScaleOptions): TimeScale {
   const { viewMode, weekStartsOn = 1 } = options;
   const unitWidth = Math.max(1, options.unitWidth);
   // Steps that do not divide an hour would produce uneven columns.
-  const requestedStep = Math.round(options.minuteStep ?? 5);
-  const minuteStep = Math.min(60, Math.max(1, requestedStep));
+  const clampStep = (step = 5) => Math.min(60, Math.max(1, Math.round(step)));
+  const minuteStep = clampStep(options.minuteStep);
+  const secondStep = clampStep(options.secondStep);
 
-  const start = startOfUnit(options.start, viewMode, minuteStep, weekStartsOn);
+  const start = startOfUnit(
+    options.start,
+    viewMode,
+    minuteStep,
+    weekStartsOn,
+    secondStep,
+  );
   const boundary = (index: number) =>
-    addUnits(start, index, viewMode, minuteStep);
+    addUnits(start, index, viewMode, minuteStep, secondStep);
 
   const indexOf = (date: Date): number => {
     let index: number;
     switch (viewMode) {
+      case ViewMode.SECOND:
+        index = Math.floor(
+          (date.getTime() - start.getTime()) / (secondStep * SECOND_MS),
+        );
+        break;
       case ViewMode.MINUTE:
         index = Math.floor(
           (date.getTime() - start.getTime()) / (minuteStep * MINUTE_MS),
@@ -198,6 +224,7 @@ export function createTimeScale(options: TimeScaleOptions): TimeScale {
     unitCount,
     width: unitCount * unitWidth,
     minuteStep,
+    secondStep,
     weekStartsOn,
     dateToX,
     xToDate,

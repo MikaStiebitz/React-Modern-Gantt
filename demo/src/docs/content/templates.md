@@ -19,6 +19,7 @@ export function Roadmap() {
 | `roadmap`      | Several teams over the next quarters                         |
 | `sprint`       | Two weeks of work for each person                            |
 | `shifts`       | One day in steps of 30 minutes, with hours per person        |
+| `rundown`      | A show or an event, planned to the second                    |
 | `launch`       | A list of linked steps with dates and progress               |
 | `construction` | Critical path, and the original plan next to the current one |
 | `thesis`       | A plan for one person, with slim bars                        |

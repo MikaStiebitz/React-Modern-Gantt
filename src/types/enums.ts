@@ -1,4 +1,5 @@
 export enum ViewMode {
+  SECOND = "second",
   MINUTE = "minute",
   HOUR = "hour",
   DAY = "day",

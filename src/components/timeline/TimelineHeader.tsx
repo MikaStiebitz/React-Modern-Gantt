@@ -2,7 +2,13 @@ import React, { useMemo } from "react";
 import { format, type Locale } from "date-fns";
 import type { TimeUnit } from "../../core/timeScale";
 import { ViewMode } from "../../types/enums";
-import { formatBand, formatUnit, getBands } from "../../utils/format";
+import {
+  createLabelFilter,
+  formatBand,
+  formatUnit,
+  getBands,
+  isTimeView,
+} from "../../utils/format";
 
 interface TimelineHeaderProps {
   units: TimeUnit[];
@@ -14,21 +20,9 @@ interface TimelineHeaderProps {
   currentIndex: number;
   locale?: Locale;
   showBands: boolean;
+  /** Marks the time that a dragged task covers. */
+  highlight?: { x: number; width: number } | null;
   className?: string;
-}
-
-/** Leaves out labels that would run into each other when zoomed out. */
-function getLabelInterval(viewMode: ViewMode, unitWidth: number): number {
-  const needed: Record<ViewMode, number> = {
-    [ViewMode.MINUTE]: 38,
-    [ViewMode.HOUR]: 38,
-    [ViewMode.DAY]: 20,
-    [ViewMode.WEEK]: 32,
-    [ViewMode.MONTH]: 32,
-    [ViewMode.QUARTER]: 26,
-    [ViewMode.YEAR]: 36,
-  };
-  return Math.max(1, Math.ceil(needed[viewMode] / unitWidth));
 }
 
 /** Header rows of the timeline. Only the units it is given are rendered. */
@@ -40,13 +34,19 @@ const TimelineHeader: React.FC<TimelineHeaderProps> = ({
   currentIndex,
   locale,
   showBands,
+  highlight,
   className = "",
 }) => {
   const bands = useMemo(
     () => (showBands ? getBands(units, viewMode) : []),
     [showBands, units, viewMode],
   );
-  const interval = getLabelInterval(viewMode, unitWidth);
+  const first = units[0];
+  const hasLabel = createLabelFilter(
+    viewMode,
+    unitWidth,
+    first ? (first.end.getTime() - first.start.getTime()) / 1000 : 1,
+  );
   const label = (date: Date) => {
     const text = formatUnit(date, viewMode, locale);
     const needsYear =
@@ -87,6 +87,15 @@ const TimelineHeader: React.FC<TimelineHeaderProps> = ({
         </div>
       )}
       <div className="rmg-timeline-header" data-rmg-component="timeline-header">
+        {highlight && (
+          <div
+            className="rmg-timeline-highlight"
+            style={{
+              left: `${highlight.x}px`,
+              width: `${highlight.width}px`,
+            }}
+          />
+        )}
         {units.map((unit) => (
           <div
             key={unit.start.getTime()}
@@ -94,11 +103,15 @@ const TimelineHeader: React.FC<TimelineHeaderProps> = ({
               unit.index === currentIndex ? "rmg-timeline-unit-current" : ""
             }`}
             style={{ left: `${unit.x}px`, width: `${unit.width}px` }}
-            title={format(unit.start, "PPP", { locale })}
+            title={
+              isTimeView(viewMode)
+                ? `${format(unit.start, "PPP", { locale })}, ${label(unit.start)}`
+                : format(unit.start, "PPP", { locale })
+            }
             data-timeunit={unit.start.toISOString()}
             data-rmg-component="timeline-unit"
           >
-            {unit.index % interval === 0 && (
+            {hasLabel(unit.start) && (
               <>
                 {viewMode === ViewMode.DAY && unitWidth >= 34 && (
                   <span className="rmg-timeline-weekday">

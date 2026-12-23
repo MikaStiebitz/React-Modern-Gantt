@@ -1,5 +1,5 @@
-import { format, isSameDay, type Locale } from "date-fns";
-import { DAY_MS, wallTime } from "../core/dates";
+import { addDays, format, getDaysInMonth, type Locale } from "date-fns";
+import { DAY_MS, isMidnight, wallTime } from "../core/dates";
 import { getTaskSpan, type EndDateMode } from "../core/normalize";
 import type { TimeUnit } from "../core/timeScale";
 import type { Task } from "../types/core";
@@ -16,10 +16,11 @@ export function formatUnit(
   locale?: Locale,
 ): string {
   switch (viewMode) {
+    case ViewMode.SECOND:
+      return format(date, "HH:mm:ss", { locale });
     case ViewMode.MINUTE:
-      return format(date, "HH:mm", { locale });
     case ViewMode.HOUR:
-      return format(date, "HH:00", { locale });
+      return format(date, "HH:mm", { locale });
     case ViewMode.DAY:
       return format(date, "d", { locale });
     case ViewMode.WEEK:
@@ -33,7 +34,6 @@ export function formatUnit(
   }
 }
 
-/** Label of the upper header row. */
 /** Text of an upper header cell. Narrow cells get a shorter one. */
 export function formatBand(
   date: Date,
@@ -42,10 +42,13 @@ export function formatBand(
   width = Infinity,
 ): string {
   switch (viewMode) {
+    case ViewMode.SECOND:
     case ViewMode.MINUTE:
-      return format(date, "EEE d MMM, HH:00", { locale });
+      return format(date, width < 130 ? "HH:mm" : "EEE d MMM, HH:mm", {
+        locale,
+      });
     case ViewMode.HOUR:
-      return format(date, "EEEE d MMM", { locale });
+      return format(date, width < 130 ? "EEE d" : "EEEE d MMM", { locale });
     case ViewMode.DAY:
     case ViewMode.WEEK:
       return format(
@@ -70,17 +73,18 @@ export function hasBands(viewMode: ViewMode): boolean {
   return viewMode !== ViewMode.YEAR;
 }
 
+const BAND_PATTERNS: Partial<Record<ViewMode, string>> = {
+  [ViewMode.SECOND]: "yyyy-MM-dd-HH-mm",
+  [ViewMode.MINUTE]: "yyyy-MM-dd-HH",
+  [ViewMode.HOUR]: "yyyy-MM-dd",
+  [ViewMode.DAY]: "yyyy-MM",
+  [ViewMode.WEEK]: "yyyy-MM",
+};
+
 /** Groups neighbouring units that share an hour, day, month or year. */
 export function getBands(units: TimeUnit[], viewMode: ViewMode): HeaderBand[] {
   if (!hasBands(viewMode)) return [];
-  const pattern =
-    viewMode === ViewMode.MINUTE
-      ? "yyyy-MM-dd-HH"
-      : viewMode === ViewMode.HOUR
-        ? "yyyy-MM-dd"
-        : viewMode === ViewMode.DAY || viewMode === ViewMode.WEEK
-          ? "yyyy-MM"
-          : "yyyy";
+  const pattern = BAND_PATTERNS[viewMode] ?? "yyyy";
   const bands: HeaderBand[] = [];
   units.forEach((unit) => {
     // A week belongs to the month its Thursday is in, as in ISO 8601.
@@ -96,48 +100,177 @@ export function getBands(units: TimeUnit[], viewMode: ViewMode): HeaderBand[] {
   return bands;
 }
 
-const isClockTime = (date: Date) => {
-  // 23:59:59.999 is how older versions stored "end of the day".
-  const minutes = date.getHours() * 60 + date.getMinutes();
-  return minutes !== 0 && minutes !== 23 * 60 + 59;
+/** Views whose columns are parts of a day. */
+export const isTimeView = (viewMode?: ViewMode) =>
+  viewMode === ViewMode.SECOND ||
+  viewMode === ViewMode.MINUTE ||
+  viewMode === ViewMode.HOUR;
+
+/** Width a label needs, so that it does not run into the next one. */
+const LABEL_WIDTH: Record<ViewMode, number> = {
+  [ViewMode.SECOND]: 60,
+  [ViewMode.MINUTE]: 38,
+  [ViewMode.HOUR]: 38,
+  [ViewMode.DAY]: 20,
+  [ViewMode.WEEK]: 32,
+  [ViewMode.MONTH]: 32,
+  [ViewMode.QUARTER]: 26,
+  [ViewMode.YEAR]: 36,
 };
 
-/** Whether a task starts or ends within a day. */
-export const hasTime = (task: Task) =>
-  isClockTime(task.startDate) || isClockTime(task.endDate);
+/** Round distances between labels, in columns or in seconds. */
+const INTERVALS: Partial<Record<ViewMode, number[]>> = {
+  [ViewMode.DAY]: [1, 2, 4, 7, 14],
+  [ViewMode.WEEK]: [1, 2, 4, 8],
+  [ViewMode.MONTH]: [1, 2, 3, 6, 12],
+  [ViewMode.QUARTER]: [1, 2, 4],
+};
+const SECONDS = [
+  1, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10_800, 14_400,
+  21_600, 43_200, 86_400,
+];
 
-export function formatTaskDate(date: Date, task: Task, locale?: Locale) {
-  return format(
-    date,
-    hasTime(task) ? "EEE d MMM yyyy, HH:mm" : "EEE d MMM yyyy",
-    {
-      locale,
-    },
-  );
+/**
+ * Leaves out labels when columns are narrow. What stays are round dates such
+ * as 9:00, 9:15 and 9:30. It does not depend on where the timeline starts, so
+ * labels stay where they are while people scroll.
+ */
+export function createLabelFilter(
+  viewMode: ViewMode,
+  unitWidth: number,
+  /** Seconds per column, for the views below a day. */
+  columnSeconds: number,
+): (date: Date) => boolean {
+  const columns = LABEL_WIDTH[viewMode] / unitWidth;
+  if (columns <= 1) return () => true;
+
+  if (isTimeView(viewMode)) {
+    const needed = columns * columnSeconds;
+    const interval =
+      SECONDS.find((n) => n >= needed && n % columnSeconds === 0) ??
+      SECONDS[SECONDS.length - 1];
+    return (date) =>
+      (date.getHours() * 3600 + date.getMinutes() * 60 + date.getSeconds()) %
+        interval ===
+      0;
+  }
+  const n =
+    INTERVALS[viewMode]?.find((candidate) => candidate >= columns) ??
+    Math.ceil(columns);
+  return (date) => {
+    switch (viewMode) {
+      case ViewMode.DAY:
+        // The 1st always has a label, so the days before it need some room.
+        return (
+          (date.getDate() - 1) % n === 0 &&
+          getDaysInMonth(date) - date.getDate() + 1 >= n
+        );
+      case ViewMode.WEEK:
+        return Math.floor(wallTime(date) / DAY_MS / 7) % n === 0;
+      case ViewMode.QUARTER:
+        return (date.getMonth() / 3) % n === 0;
+      case ViewMode.YEAR:
+        return date.getFullYear() % n === 0;
+      default:
+        return date.getMonth() % n === 0;
+    }
+  };
 }
 
-/** The real length of a task, such as "3 days" or "2 h 30 min". */
+export interface FormatOptions {
+  endDateMode?: EndDateMode;
+  viewMode?: ViewMode;
+  locale?: Locale;
+}
+
+/** Some apps store 23:59 as the end of a day. */
+const closesDay = (date: Date) =>
+  date.getHours() === 23 && date.getMinutes() === 59;
+
+/** The first and the last day of a task that is made of whole days. */
+function getWholeDays(task: Task, mode?: EndDateMode) {
+  const { start, end } = getTaskSpan(task, mode);
+  if (!isMidnight(start)) return null;
+  if (task.milestone) return { first: start, last: start };
+  if (isMidnight(end)) {
+    return { first: start, last: end > start ? addDays(end, -1) : start };
+  }
+  return closesDay(end) ? { first: start, last: end } : null;
+}
+
+const hasSeconds = (...dates: Date[]) =>
+  dates.some((date) => date.getSeconds() !== 0);
+
+/**
+ * Start and end as text, exactly where the bar begins and stops.
+ *
+ * Whole days are given as days, including the last one. In the views below a
+ * day, and for tasks with a time, both are instants on the axis.
+ */
+export function formatTaskSpan(
+  task: Task,
+  { endDateMode, viewMode, locale }: FormatOptions = {},
+): { start: string; end: string } {
+  const days = isTimeView(viewMode) ? null : getWholeDays(task, endDateMode);
+  const span = getTaskSpan(task, endDateMode);
+  const [from, to] = days ? [days.first, days.last] : [span.start, span.end];
+  const time =
+    viewMode === ViewMode.SECOND || hasSeconds(from, to) ? "HH:mm:ss" : "HH:mm";
+  const pattern = days ? "EEE d MMM yyyy" : `EEE d MMM yyyy, ${time}`;
+  return {
+    start: format(from, pattern, { locale }),
+    end: format(to, pattern, { locale }),
+  };
+}
+
+/** Start and end for narrow columns: the time when both are on one day. */
+export function formatTaskCells(
+  task: Task,
+  { endDateMode, locale }: FormatOptions = {},
+): { start: string; end: string } {
+  const days = getWholeDays(task, endDateMode);
+  const span = getTaskSpan(task, endDateMode);
+  const [from, to] = days ? [days.first, days.last] : [span.start, span.end];
+  const isOneDay =
+    !days &&
+    wallTime(to) <= wallTime(addDays(from, 1)) &&
+    (from.getDate() === to.getDate() || isMidnight(to));
+  const pattern = !isOneDay
+    ? "d MMM"
+    : hasSeconds(from, to)
+      ? "HH:mm:ss"
+      : "HH:mm";
+  return {
+    start: format(from, pattern, { locale }),
+    end: format(to, pattern, { locale }),
+  };
+}
+
+/** The exact length of a task, such as "3 days" or "2 h 30 min". */
 export function formatTaskDuration(task: Task, mode?: EndDateMode): string {
   const { start, end } = getTaskSpan(task, mode);
-  const days = (wallTime(end) - wallTime(start)) / DAY_MS;
-  if (days >= 1) {
-    const rounded = Math.round(days * 10) / 10;
-    return `${rounded} ${rounded === 1 ? "day" : "days"}`;
+  // Days on the calendar first, then what is left on the clock.
+  let days = Math.floor((wallTime(end) - wallTime(start)) / DAY_MS);
+  if (!isMidnight(end) && isMidnight(start) && closesDay(end)) days += 1;
+  let rest = end.getTime() - addDays(start, days).getTime();
+  if (rest < 0 && !closesDay(end)) {
+    days -= 1;
+    rest = end.getTime() - addDays(start, days).getTime();
   }
-  const minutes = Math.round((end.getTime() - start.getTime()) / 60_000);
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  if (hours === 0) return `${rest} min`;
-  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+  const seconds = Math.max(0, Math.round(rest / 1000));
+  const parts = [
+    days > 0 && `${days} ${days === 1 ? "day" : "days"}`,
+    seconds >= 3600 && `${Math.floor(seconds / 3600)} h`,
+    seconds % 3600 >= 60 && `${Math.floor((seconds % 3600) / 60)} min`,
+    seconds % 60 > 0 && `${seconds % 60} s`,
+  ].filter(Boolean);
+  return parts.join(" ") || "0 min";
 }
 
 /** One sentence that describes a task to screen readers. */
-export function describeTask(task: Task, locale?: Locale): string {
-  const start = formatTaskDate(task.startDate, task, locale);
-  const when =
-    task.milestone || isSameDay(task.startDate, task.endDate)
-      ? start
-      : `${start} to ${formatTaskDate(task.endDate, task, locale)}`;
+export function describeTask(task: Task, options: FormatOptions = {}): string {
+  const { start, end } = formatTaskSpan(task, options);
+  const when = task.milestone || start === end ? start : `${start} to ${end}`;
   const progress =
     typeof task.percent === "number" ? `, ${task.percent}% complete` : "";
   return `${task.milestone ? "Milestone: " : ""}${task.name}, ${when}${progress}`;

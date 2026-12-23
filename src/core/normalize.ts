@@ -18,6 +18,9 @@ export interface TaskSpan {
   end: Date;
 }
 
+/** 23:59:59.999 is how many apps store "until the end of the day". */
+const isLastInstant = (date: Date) => isMidnight(new Date(date.getTime() + 1));
+
 /** The stretch of time a task covers on screen. */
 export function getTaskSpan(
   task: Pick<Task, "startDate" | "endDate" | "milestone">,
@@ -25,6 +28,9 @@ export function getTaskSpan(
 ): TaskSpan {
   const start = task.startDate;
   const end = task.milestone || task.endDate < start ? start : task.endDate;
+  if (!task.milestone && isLastInstant(end)) {
+    return { start, end: new Date(end.getTime() + 1) };
+  }
   const wholeDays =
     isMidnight(end) &&
     (mode === "inclusive" || (mode === "auto" && isMidnight(start)));
@@ -37,10 +43,34 @@ export function toEndDate(
   end: Date,
   mode: EndDateMode = "auto",
 ): Date {
+  if (end <= start) return start;
   const wholeDays =
     isMidnight(end) &&
     (mode === "inclusive" || (mode === "auto" && isMidnight(start)));
-  return wholeDays ? addDays(end, -1) : end;
+  if (!wholeDays) return end;
+  const lastDay = addDays(end, -1);
+  // From 9:00 until the end of the same day: midnight would be too early.
+  return lastDay < start ? new Date(end.getTime() - 1) : lastDay;
+}
+
+/**
+ * Gives a task a new start and an exclusive end.
+ *
+ * Every edit goes through here. Changing `endDate` directly is wrong, because
+ * what it means depends on the start: the same midnight can be the end of a
+ * task or the beginning of its last day.
+ */
+export function withTaskSpan(
+  task: Task,
+  { start, end }: TaskSpan,
+  mode?: EndDateMode,
+): Task {
+  if (task.milestone) return { ...task, startDate: start, endDate: start };
+  const endDate =
+    isLastInstant(task.endDate) && isMidnight(end) && end > start
+      ? new Date(end.getTime() - 1)
+      : toEndDate(start, end, mode);
+  return { ...task, startDate: start, endDate };
 }
 
 export function normalizeTask(input: TaskInput): Task | null {

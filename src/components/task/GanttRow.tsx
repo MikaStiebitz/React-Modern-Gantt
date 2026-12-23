@@ -1,13 +1,13 @@
 import React from "react";
-import type { Locale } from "date-fns";
 import {
   getBarHeight,
   type GanttTaskLabels,
   type GroupLayout,
+  type TaskBox,
 } from "../../core/layout";
 import type { DragPreview } from "../../hooks/useTaskDrag";
 import type { Task, TaskDragType, TaskGroup, TaskItemProps } from "../../types";
-import { describeTask } from "../../utils/format";
+import { describeTask, type FormatOptions } from "../../utils/format";
 import GroupToggle from "./GroupToggle";
 import TaskItem from "./TaskItem";
 
@@ -42,7 +42,7 @@ export interface GanttRowProps {
   instanceId: string;
   className?: string;
   itemClassName?: string;
-  locale?: Locale;
+  describeOptions: FormatOptions;
   getTaskColor?: TaskItemProps["getTaskColor"];
   renderTask?: TaskItemProps["renderTask"];
   onDragStart: (
@@ -56,6 +56,21 @@ export interface GanttRowProps {
   onClick: (event: React.MouseEvent, task: Task, group: TaskGroup) => void;
   onDoubleClick?: (event: React.MouseEvent, task: Task) => void;
   onKeyDown: (event: React.KeyboardEvent, task: Task, group: TaskGroup) => void;
+}
+
+/** Space that a link dot needs next to a bar. */
+const DOT_SPACE = 26;
+
+/** Is there another bar right before or after this one? */
+function getCrowded(box: TaskBox, boxes: TaskBox[]) {
+  const end = box.x + box.width;
+  const row = boxes.filter((other) => other !== box && other.row === box.row);
+  return {
+    start: row.some(
+      ({ x, width }) => x < box.x && x + width > box.x - DOT_SPACE,
+    ),
+    end: row.some(({ x }) => x > box.x && x < end + DOT_SPACE),
+  };
 }
 
 /** All bars of one group. Purely a projection of its layout. */
@@ -85,7 +100,7 @@ const GanttRow: React.FC<GanttRowProps> = ({
   instanceId,
   className = "",
   itemClassName,
-  locale,
+  describeOptions,
   getTaskColor,
   renderTask,
   onDragStart,
@@ -233,11 +248,12 @@ const GanttRow: React.FC<GanttRowProps> = ({
             allowTaskMove={allowTaskMove}
             showProgress={showProgress}
             allowLinking={allowLinking}
+            crowded={allowLinking ? getCrowded(box, boxes) : undefined}
             hasOutgoingLink={linked.has(box.task.id)}
             labels={labels}
             instanceId={instanceId}
             className={itemClassName}
-            ariaLabel={describeTask(box.task, locale)}
+            ariaLabel={describeTask(box.task, describeOptions)}
             getTaskColor={getTaskColor}
             renderTask={renderTask}
             onPointerDown={(event, task, type) =>

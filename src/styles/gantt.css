@@ -551,6 +551,26 @@
   padding: 0 10px;
 }
 
+/* The time a dragged task will take, in the dates and through the rows. */
+.rmg-timeline-highlight {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-bottom: 2px solid var(--rmg-accent-color);
+  background: color-mix(in srgb, var(--rmg-accent-color) 14%, transparent);
+  pointer-events: none;
+}
+
+.rmg-drag-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border: 1px solid var(--rmg-accent-color);
+  border-width: 0 1px;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
 /* Today is marked where people look for dates: in the header. */
 .rmg-timeline-unit-current {
   color: var(--rmg-marker-color);
@@ -774,6 +794,7 @@ button.rmg-lane-name:hover {
   --rmg-bar-color: var(--rmg-task-color);
 
   position: absolute;
+  z-index: 1;
   display: flex;
   align-items: center;
   height: var(--rmg-task-height);
@@ -860,11 +881,19 @@ button.rmg-lane-name:hover {
   left: 0;
   margin-bottom: 3px;
   padding: 0 1px;
+  background: var(--rmg-glass-label, var(--rmg-bg-color));
 }
 
 .rmg-task-selected {
+  z-index: 3;
   outline: 2px solid var(--rmg-accent-color);
   outline-offset: 2px;
+}
+
+/* Room for the name, which starts 3px above the bar. */
+.rmg-gantt-chart[data-task-labels="above"] .rmg-task-selected {
+  outline-width: 1.5px;
+  outline-offset: 1px;
 }
 
 .rmg-task-item.rmg-task-critical {
@@ -989,7 +1018,8 @@ button.rmg-lane-name:hover {
 
 .rmg-progress-handle {
   position: absolute;
-  bottom: -5px;
+  /* The centre of the dot is exactly on the edge of the bar. */
+  bottom: -7px;
   z-index: 4;
   width: 12px;
   height: 12px;
@@ -1001,6 +1031,12 @@ button.rmg-lane-name:hover {
   cursor: ew-resize;
   opacity: 0;
   transition: opacity 150ms ease;
+}
+
+.rmg-progress-handle-centred {
+  top: 50%;
+  bottom: auto;
+  margin-top: -6px;
 }
 
 /* A larger target than the visible dot. */
@@ -1035,6 +1071,7 @@ button.rmg-lane-name:hover {
   --rmg-bar-color: var(--rmg-task-color);
 
   position: absolute;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1177,6 +1214,28 @@ button.rmg-lane-name:hover {
   right: -17px;
 }
 
+/* Next to another bar, the dots move onto the edge of their own. */
+.rmg-link-dot-inside {
+  top: 0;
+}
+
+/* There the name is above the bar. */
+.rmg-gantt-chart[data-task-labels="above"] .rmg-link-dot-inside {
+  top: 100%;
+}
+
+.rmg-link-dot-inside.rmg-link-dot-start {
+  left: 14px;
+}
+
+.rmg-link-dot-inside.rmg-link-dot-end {
+  right: 14px;
+}
+
+.rmg-link-dot-inside::before {
+  inset: -9px -4px;
+}
+
 .rmg-milestone .rmg-link-dot-start {
   left: calc(50% - 27px);
 }
@@ -1195,6 +1254,15 @@ button.rmg-lane-name:hover {
 .rmg-is-linking .rmg-task-item:hover .rmg-link-dot {
   opacity: 1;
   pointer-events: auto;
+}
+
+.rmg-gantt-chart .rmg-task-item-dragging .rmg-link-dot {
+  display: none;
+}
+
+/* The bar below the pointer counts, not the handles on top of it. */
+.rmg-is-linking :is(.rmg-link-dot, .rmg-resize-handle, .rmg-progress-handle) {
+  pointer-events: none !important;
 }
 
 .rmg-link-preview {
@@ -1236,7 +1304,8 @@ button.rmg-lane-name:hover {
   top: 0;
   bottom: 0;
   left: -0.75px;
-  z-index: 1;
+  /* Behind the tasks, so that it never crosses a name. */
+  z-index: 0;
   width: 1.5px;
   background: var(--rmg-marker-color);
 }
@@ -1332,6 +1401,25 @@ button.rmg-lane-name:hover {
   from {
     opacity: 0;
   }
+}
+
+.rmg-tooltip-custom {
+  max-width: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.rmg-link-hint {
+  min-width: 0;
+  padding: 6px 10px;
+  animation: none;
+}
+
+.rmg-link-hint-invalid {
+  background: var(--rmg-critical-color);
+  color: var(--rmg-bg-color);
 }
 
 .rmg-tooltip-title {
@@ -1779,8 +1867,14 @@ button.rmg-lane-name:hover {
 }
 
 .rmg-gantt-chart[data-rmg-theme="minimal"]
-  :is(.rmg-task-list, .rmg-header, .rmg-timeline-unit) {
+  :is(.rmg-header, .rmg-timeline-unit) {
   border-color: transparent;
+}
+
+/* The lines between the rows run through without a gap. */
+.rmg-gantt-chart[data-rmg-theme="minimal"] .rmg-task-list {
+  border-right: 0;
+  border-left: 0;
 }
 
 .rmg-gantt-chart[data-rmg-theme="minimal"] .rmg-view-mode-button-active {
@@ -1823,6 +1917,11 @@ button.rmg-lane-name:hover {
 .rmg-gantt-chart[data-rmg-theme="minimal"][data-task-labels="above"]
   .rmg-progress-fill {
   background: var(--rmg-bar-color);
+}
+
+.rmg-gantt-chart[data-rmg-theme="minimal"][data-task-labels="above"]
+  .rmg-task-item {
+  background: color-mix(in srgb, var(--rmg-bar-color) 22%, var(--rmg-bar-bg));
 }
 
 /* ---- Tinted bars of the soft theme -------------------------------------- */

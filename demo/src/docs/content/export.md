@@ -27,6 +27,14 @@ await exportAsPdf("plan", {
 
 With `fitToPage: false`, the chart keeps its size and is spread over several pages.
 
+## Today in the file
+
+The line for today is right on the screen, but often not in a file that people open weeks later. `includeToday: false` leaves out the line and its highlight in the dates. With `true` they are in the file even if the chart does not show them.
+
+```tsx
+await exportAsPng("plan", { includeToday: false });
+```
+
 ## Without a download
 
 | Function            | Result                                       |

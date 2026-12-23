@@ -122,6 +122,8 @@ function roundedPath(points: Point[], radius: number): string {
 }
 
 const GAP = 12;
+/** Reach of the clip that joins two touching bars. */
+const CLIP = 16;
 
 /** Where a line may land on a bar from above or below. */
 interface LandingSpot {
@@ -159,6 +161,23 @@ export function routeLink(
     return [first, [x, from.y], [x, to.y], last];
   }
   const { top } = to;
+  if (
+    top &&
+    from.side === "end" &&
+    Math.abs(space) < 10 &&
+    Math.abs(from.y - to.y) < 1
+  ) {
+    // Side by side without a gap: a clip below both bars holds them together.
+    const y = from.y + top.halfHeight;
+    const left = from.x - CLIP;
+    const right = Math.max(to.x + top.inset, from.x) + CLIP - 9;
+    return [
+      [left, y],
+      [left, y + 9],
+      [right, y + 9],
+      [right, y],
+    ];
+  }
   if (
     top &&
     from.side === "end" &&

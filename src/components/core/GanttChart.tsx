@@ -9,10 +9,11 @@ import React, {
 } from "react";
 import { flushSync } from "react-dom";
 import { isWeekend } from "date-fns";
-import { toDate } from "../../core/dates";
-import { shiftTaskBySteps } from "../../core/drag";
+import { DAY_MS, toDate } from "../../core/dates";
+import { resolveNudge } from "../../core/drag";
 import {
   DEFAULT_ROW_HEIGHT,
+  LABEL_HEIGHT,
   layoutGroup,
   type GanttLayout,
   type GroupLayout,
@@ -29,8 +30,13 @@ import {
   getBaseRange,
   getTaskRange,
 } from "../../core/range";
-import { createsCycle, getCriticalPath } from "../../core/schedule";
-import { resolveSnap } from "../../core/snap";
+import { getTaskSpan } from "../../core/normalize";
+import {
+  createsCycle,
+  getCriticalPath,
+  pushDependents,
+} from "../../core/schedule";
+import { EXACT, getStepMs, resolveSnap } from "../../core/snap";
 import { createTimeScale, type WeekStart } from "../../core/timeScale";
 import {
   getListInsets,
@@ -57,6 +63,8 @@ import { themeToCssVariables } from "../../themes";
 import {
   ViewMode,
   type DependencyLink,
+  type DependencyType,
+  type ExportOptions,
   type GanttChartProps,
   type GanttChartRef,
   type GanttToolbarItem,
@@ -83,6 +91,15 @@ const MIN_UNIT_WIDTH = 6;
 const MAX_UNIT_WIDTH = 800;
 /** From this many tasks on, only the visible ones are in the DOM. */
 const VIRTUALIZE_FROM = 200;
+/** Says what a link would do before it is created. */
+const LINK_HINTS: Record<DependencyType, (a: string, b: string) => string> = {
+  FS: (a, b) => `${b} starts after ${a}`,
+  SS: (a, b) => `${b} starts together with ${a}, or later`,
+  FF: (a, b) => `${b} ends together with ${a}, or later`,
+  SF: (a, b) => `${b} ends after ${a} starts`,
+};
+/** Snap steps wider than this are bridged by following the pointer. */
+const SMOOTH_FROM = 24;
 
 const classNames = (...names: (string | false | null | undefined)[]) =>
   names.filter(Boolean).join(" ");
@@ -120,10 +137,11 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
       viewMode = ViewMode.MONTH,
       viewModes,
       showTimelineHeader = true,
-      smoothDragging = true,
+      smoothDragging,
       movementThreshold = 3,
       animationSpeed = 0.25,
       minuteStep = 5,
+      secondStep = 5,
       infiniteScroll = false,
       onTimelineExtend,
       focusMode = true,
@@ -131,6 +149,7 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
       dependencyLinks,
       renderTaskList,
       renderTask,
+      tooltip,
       renderTooltip,
       renderViewModeSelector,
       renderHeader,
@@ -206,7 +225,10 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
     const [zoom, setZoom] = useState(1);
     const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
     const [isAutoScrolling, setIsAutoScrolling] = useState(false);
-    const [isExporting, setIsExporting] = useState(false);
+    const [exporting, setExporting] = useState<{
+      includeToday?: boolean;
+    } | null>(null);
+    const isExporting = exporting !== null;
     const [announcement, setAnnouncement] = useState("");
     const [ownCollapsed, setOwnCollapsed] = useState<string[]>(
       defaultCollapsedGroups ?? [],
@@ -232,7 +254,10 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
     const end = endDate === undefined ? null : toDate(endDate);
     const startTime = start?.getTime() ?? null;
     const endTime = end?.getTime() ?? null;
-    const now = useNow(currentDate === undefined ? null : toDate(currentDate));
+    const now = useNow(
+      currentDate === undefined ? null : toDate(currentDate),
+      activeMode === ViewMode.SECOND ? 1_000 : 60_000,
+    );
     // Only an empty chart depends on the current time.
     const emptyAnchor = groups.some((group) => group.tasks.length > 0)
       ? 0
@@ -246,6 +271,7 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
           now: new Date(emptyAnchor),
           viewMode: activeMode,
           minuteStep,
+          secondStep,
           weekStartsOn,
           endDateMode,
         }),
@@ -256,6 +282,7 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
         emptyAnchor,
         activeMode,
         minuteStep,
+        secondStep,
         weekStartsOn,
         endDateMode,
       ],
@@ -276,6 +303,7 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
         unitWidthProp === undefined &&
         zoom === 1,
       minuteStep,
+      secondStep,
       weekStartsOn,
       infinite: infiniteScroll,
       now,
@@ -326,11 +354,17 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
 
     // ---- Changes ----------------------------------------------------------
 
+    // The same words in the tooltip and for screen readers.
+    const describeOptions = useMemo(
+      () => ({ endDateMode, viewMode: activeMode, locale: dateLocale }),
+      [endDateMode, activeMode, dateLocale],
+    );
+
     const commit = (change: TaskChange, rules = schedule) => {
       const { from, to = from } = change;
-      const result = applyChange(groups, change, rules);
+      const result = applyChange(groups, change, rules, endDateMode);
       setGroups(result.groups);
-      setAnnouncement(describeTask(result.task, dateLocale));
+      setAnnouncement(describeTask(result.task, describeOptions));
       if (from === to) onTaskUpdate?.(from, result.task);
       else onTaskRegroup?.(result.task, from, to);
       result.others.forEach(({ groupId, task }) =>
@@ -383,10 +417,32 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
       onDependencyDelete?.(link);
     };
 
+    const { unitWidth } = scale;
     const snap = useMemo(
-      () => resolveSnap(snapProp, activeMode, minuteStep, timeStep),
-      [snapProp, activeMode, minuteStep, timeStep],
+      () =>
+        resolveSnap(snapProp, activeMode, {
+          minuteStep,
+          secondStep,
+          timeStep,
+          unitWidth,
+        }),
+      [snapProp, activeMode, minuteStep, secondStep, timeStep, unitWidth],
     );
+    // Between two wide steps the bar follows the pointer. Narrow ones feel
+    // smooth anyway, and there the bar shows exactly what the tooltip says.
+    const isWideStep = () => {
+      const from = scale.start;
+      const stepMs = getStepMs(snap) ?? snap.step * DAY_MS;
+      const width = scale.dateToX(new Date(from.getTime() + stepMs));
+      return snap === EXACT || width > SMOOTH_FROM;
+    };
+    const canLink = editMode && showDependencyLinks && allowDependencyEdit;
+    const isLinkAllowed = (link: DependencyLink) =>
+      !createsCycle(
+        link,
+        links.filter(({ from, to }) => from !== link.from || to !== link.to),
+      );
+
     /** Selected tasks move together with the one that is dragged. */
     const toChange = useCallback(
       (change: DragPreview): TaskChange => ({
@@ -396,10 +452,10 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
         together: {
           ids: selected.has(change.task.id) ? selected : [],
           steps: change.type === "move" ? change.steps : 0,
-          snap,
+          snap: change.snap,
         },
       }),
-      [selected, snap],
+      [selected],
     );
     const drag = useTaskDrag({
       gridRef,
@@ -409,16 +465,12 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
       snap,
       endDateMode,
       bounds: infiniteScroll ? null : scale,
-      smooth: smoothDragging,
+      smooth: smoothDragging ?? isWideStep(),
       threshold: movementThreshold,
       allowRegroup,
       onCommit: (change) => commit(toChange(change)),
       onLink: createLink,
-      canLink: (link) =>
-        !createsCycle(
-          link,
-          links.filter(({ from, to }) => from !== link.from || to !== link.to),
-        ),
+      canLink: (link) => isLinkAllowed(link),
       onDraw: (groupId, from, to) =>
         onTaskCreate?.(groupId, { startDate: from, endDate: to }),
       onAutoScroll: setIsAutoScrolling,
@@ -433,9 +485,10 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
               groups,
               toChange(preview),
               preview.type === "progress" ? null : schedule,
+              endDateMode,
             ).groups
           : groups,
-      [groups, preview, schedule, toChange],
+      [groups, preview, schedule, toChange, endDateMode],
     );
 
     const critical = useMemo(
@@ -501,8 +554,8 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
     }, [layouts, rowWindow]);
 
     const columns = useMemo(
-      () => resolveColumns(columnsProp, { locale: dateLocale, endDateMode }),
-      [columnsProp, dateLocale, endDateMode],
+      () => resolveColumns(columnsProp, describeOptions),
+      [columnsProp, describeOptions],
     );
 
     const units = useMemo(
@@ -577,6 +630,7 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
             ...range,
             unitWidth: 1,
             minuteStep,
+            secondStep,
             weekStartsOn,
           });
           return { mode, unitWidth: width / (unitCount + 1) };
@@ -636,14 +690,15 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
       const withFullChart = async <T,>(
         run: (element: HTMLElement) => Promise<T>,
         fallback: T,
+        options: ExportOptions = {},
       ): Promise<T> => {
         const element = rootRef.current;
         if (!element) return fallback;
-        flushSync(() => setIsExporting(true));
+        flushSync(() => setExporting({ includeToday: options.includeToday }));
         try {
           return await run(element);
         } finally {
-          setIsExporting(false);
+          setExporting(null);
         }
       };
       const withBackground = <T extends { backgroundColor?: string }>(
@@ -660,6 +715,7 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
           withFullChart(
             (element) => ExportService.export(element, withBackground(options)),
             { success: false, error: "Container element not available" },
+            options,
           ),
         getDataUrl: (format, options) =>
           withFullChart<string | null>(
@@ -670,18 +726,21 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
                 withBackground(options),
               ),
             null,
+            options,
           ),
         getBlob: (format, options) =>
           withFullChart<Blob | null>(
             (element) =>
               ExportService.getBlob(element, format, withBackground(options)),
             null,
+            options,
           ),
         copyToClipboard: (options) =>
           withFullChart(
             (element) =>
               ExportService.copyToClipboard(element, withBackground(options)),
             false,
+            options,
           ),
         getContainerElement: () => rootRef.current,
         scrollToDate: (date) => {
@@ -751,8 +810,13 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
       const allowed = event.shiftKey ? allowTaskResize : allowTaskMove;
       if (!editMode || !allowed || task.locked) return;
       if (event.shiftKey && task.milestone) return;
-      const step = event.key === "ArrowRight" ? 1 : -1;
-      const next = shiftTaskBySteps(task, type, step, snap, endDateMode);
+      const { task: next, ...shift } = resolveNudge(
+        task,
+        type,
+        event.key === "ArrowRight" ? 1 : -1,
+        snap,
+        endDateMode,
+      );
       if (next === task) return;
       event.preventDefault();
       commit({
@@ -760,10 +824,25 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
         from: group.id,
         together: {
           ids: selected.has(task.id) ? selected : [],
-          steps: type === "move" ? step : 0,
-          snap,
+          ...shift,
+          steps: type === "move" ? shift.steps : 0,
         },
       });
+    };
+
+    /** Keyboard: links the selected tasks to the focused one, or unlinks them. */
+    const toggleLinks = (task: Task) => {
+      if (!canLink || task.locked) return;
+      const from = [...selected].find((id) => id !== task.id);
+      if (!from) {
+        setAnnouncement("Select the task that comes first, then press L here");
+        return;
+      }
+      const existing = links.find((l) => l.from === from && l.to === task.id);
+      if (existing) removeLink(existing);
+      else if (isLinkAllowed({ from, to: task.id })) {
+        createLink({ from, to: task.id, type: "FS" });
+      } else setAnnouncement("This link would close a circle");
     };
 
     const deleteTask = (task: Task, group: TaskGroup) => {
@@ -817,6 +896,12 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
         case "Backspace":
           deleteTask(task, group);
           break;
+        case "l":
+        case "L":
+          if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+            toggleLinks(task);
+          }
+          break;
         case "Escape":
           setHover(null);
           setSelected(new Set());
@@ -842,7 +927,8 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
       setHover({
         taskId: task.id,
         x: pointer - origin.left,
-        y: bar.top - origin.top,
+        // The name above a slim bar stays readable.
+        y: bar.top - origin.top - (taskLabels === "above" ? LABEL_HEIGHT : 0),
       });
     };
 
@@ -883,14 +969,52 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
     // ---- Tooltip ----------------------------------------------------------
 
     const [tooltipBox, setTooltipBox] = useState({ left: 0, top: 0 });
-    const tooltipTask =
-      preview?.task ?? (hover && findTask(hover.taskId)?.task) ?? null;
+    // While dragging, the task as it would be saved, after all rules.
+    const placed = useMemo(() => {
+      const id = preview?.task.id ?? hover?.taskId;
+      if (id === undefined) return null;
+      for (const group of shownGroups) {
+        const task = group.tasks.find((other) => other.id === id);
+        if (task) return { group, task };
+      }
+      return null;
+    }, [preview, hover, shownGroups]);
+    const tooltipTask = tooltip === false ? null : (placed?.task ?? null);
+
+    /** Predecessors that push a dragged task back. */
+    const heldBy = useMemo(() => {
+      if (!preview || !placed || !schedule || preview.type === "progress") {
+        return [];
+      }
+      const wanted = getTaskSpan(preview.task, endDateMode);
+      const actual = getTaskSpan(placed.task, endDateMode);
+      if (wanted.start.getTime() === actual.start.getTime()) return [];
+      const moved = replaceTask(shownGroups, preview.task, placed.group.id);
+      const all = moved.flatMap(({ tasks }) => tasks);
+      return links
+        .filter(
+          (link) =>
+            link.to === preview.task.id &&
+            pushDependents(moved, link.to, { links: [link], endDateMode })
+              .length > 0,
+        )
+        .flatMap(({ from }) => all.find(({ id }) => id === from) ?? []);
+    }, [preview, placed, schedule, shownGroups, links, endDateMode]);
+
+    /** Where the dragged task would be saved, drawn through the whole chart. */
+    const guide = useMemo(() => {
+      if (!preview || !placed || preview.type === "progress") return null;
+      const span = getTaskSpan(placed.task, endDateMode);
+      const x = scale.dateToX(span.start);
+      return { x, width: scale.dateToX(span.end) - x };
+    }, [preview, placed, scale, endDateMode]);
     useIsomorphicLayoutEffect(() => {
       const root = rootRef.current;
-      if (!root || !tooltipTask) return;
+      const dragged = preview ?? linkPreview;
+      if (!root || (!dragged && !hover)) return;
       const origin = root.getBoundingClientRect();
-      const x = preview ? preview.pointer.clientX - origin.left : hover!.x;
-      const y = preview ? preview.pointer.clientY - origin.top - 16 : hover!.y;
+      const x = dragged ? dragged.pointer.clientX - origin.left : hover!.x;
+      const y = dragged ? dragged.pointer.clientY - origin.top - 16 : hover!.y;
       const element = root.querySelector<HTMLElement>(":scope > .rmg-tooltip");
       const width = element?.offsetWidth ?? 0;
       const height = element?.offsetHeight ?? 0;
@@ -899,11 +1023,11 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
         8,
         Math.min(origin.width - width - 8, x - width / 2),
       );
-      const top = above > 8 ? y - height - 8 : y + (preview ? 44 : 40);
+      const top = above > 8 ? y - height - 8 : y + (dragged ? 44 : 40);
       setTooltipBox((old) =>
         old.left === left && old.top === top ? old : { left, top },
       );
-    }, [preview, hover, tooltipTask]);
+    }, [preview, linkPreview, hover, tooltipTask]);
 
     // ---- Render -----------------------------------------------------------
 
@@ -970,8 +1094,6 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
         />
       );
     };
-
-    const canLink = editMode && showDependencyLinks && allowDependencyEdit;
 
     const renderLinkPreview = () => {
       if (!linkPreview) return null;
@@ -1147,7 +1269,10 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
                   width={scale.width}
                   unitWidth={scale.unitWidth}
                   viewMode={activeMode}
-                  currentIndex={todayIndex}
+                  currentIndex={
+                    exporting?.includeToday === false ? -1 : todayIndex
+                  }
+                  highlight={guide}
                   locale={dateLocale}
                   showBands={bandsShown}
                   className={styles.timeline}
@@ -1167,6 +1292,12 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
                     style={{ left: `${x}px`, width: `${width}px` }}
                   />
                 ))}
+                {guide && (
+                  <div
+                    className="rmg-drag-guide"
+                    style={{ left: `${guide.x}px`, width: `${guide.width}px` }}
+                  />
+                )}
                 {renderMarkers()}
 
                 {layouts.map((groupLayout, index) => {
@@ -1227,7 +1358,7 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
                       instanceId={instanceId}
                       className={styles.taskRow}
                       itemClassName={styles.taskItem}
-                      locale={dateLocale}
+                      describeOptions={describeOptions}
                       getTaskColor={getTaskColor}
                       renderTask={renderTask}
                       onDragStart={drag.startDrag}
@@ -1261,17 +1392,18 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
                 )}
                 {renderLinkPreview()}
 
-                {showCurrentDateMarker && todayIndex >= 0 && (
-                  <MarkerLine
-                    x={todayX}
-                    label={todayLabel}
-                    className={classNames(
-                      "rmg-today-marker",
-                      styles.todayMarker,
-                    )}
-                    testId="today-marker"
-                  />
-                )}
+                {(exporting?.includeToday ?? showCurrentDateMarker) &&
+                  todayIndex >= 0 && (
+                    <MarkerLine
+                      x={todayX}
+                      label={todayLabel}
+                      className={classNames(
+                        "rmg-today-marker",
+                        styles.todayMarker,
+                      )}
+                      testId="today-marker"
+                    />
+                  )}
               </div>
             </div>
           </div>
@@ -1279,7 +1411,7 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
 
         {toolbarPosition === "bottom" && renderChartHeader()}
 
-        {tooltipTask && (preview || hover) && (
+        {tooltipTask && !linkPreview && (
           <Tooltip
             task={tooltipTask}
             position={{ x: tooltipBox.left, y: tooltipBox.top }}
@@ -1289,15 +1421,39 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
             showProgress={showProgress}
             className={styles.tooltip}
             viewMode={activeMode}
+            group={placed?.group}
+            endDateMode={endDateMode}
+            items={tooltip || undefined}
+            heldBy={heldBy}
+            getTaskName={getName}
             locale={locale}
             renderTooltip={renderTooltip}
           />
+        )}
+
+        {linkPreview?.link && (
+          <div
+            className={classNames(
+              "rmg-tooltip rmg-link-hint",
+              !linkPreview.isAllowed && "rmg-link-hint-invalid",
+            )}
+            style={{ left: `${tooltipBox.left}px`, top: `${tooltipBox.top}px` }}
+          >
+            {linkPreview.isAllowed
+              ? LINK_HINTS[linkPreview.link.type](
+                  getName(linkPreview.link.from),
+                  getName(linkPreview.link.to),
+                )
+              : "This link would close a circle"}
+          </div>
         )}
 
         {editMode && (
           <span id={`${instanceId}-help`} className="rmg-sr-only">
             Arrow left and right move the task. Shift with arrow left and right
             changes its end.
+            {canLink &&
+              " Select a task, then press L on another one to link or unlink them."}
           </span>
         )}
         <span className="rmg-sr-only" aria-live="polite">

@@ -25,11 +25,22 @@ A single task is protected with `locked: true`.
 
 ## Steps
 
-Tasks move in whole days in the day view and all longer views. In the hour and minute view they move in minutes. Set your own steps with `snap`:
+Everything snaps. From the day view up, tasks move in whole days. In shorter views they snap to round times, and the steps get finer the further people zoom in:
+
+| View    | Automatic step |
+| ------- | -------------- |
+| Hours   | 15 minutes     |
+| Minutes | 1 minute       |
+| Seconds | 1 second       |
+
+A task that starts at 9:07 snaps to 9:15, not to 9:22. While dragging, two lines and the highlighted dates show exactly what will be saved.
+
+Set your own steps with `snap`:
 
 ```tsx
 <GanttChart snap={{ unit: "week", step: 1 }} />
 <GanttChart snap={{ unit: "minute", step: 15 }} />
+<GanttChart snap={{ unit: "second", step: 10 }} />
 <GanttChart snap="none" />
 ```
 

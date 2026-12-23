@@ -8,6 +8,24 @@ Replace single parts of the chart with your own components. Position, dragging a
 
 Your content fills the bar. Use `widthPx` to leave things out when there is not enough space.
 
+## Tooltip
+
+`tooltip` chooses the rows and their order. Add your own ones next to `"group"`, `"start"`, `"end"`, `"duration"`, `"progress"` and `"predecessors"`. A row whose `render` returns `null` is left out, and `tooltip={false}` turns the tooltip off.
+
+```example custom-tooltip
+
+```
+
+For a completely different look, use `renderTooltip`. The chart still places it next to the task and keeps it inside the chart. Your function receives:
+
+| Field                      | Content                                                       |
+| -------------------------- | ------------------------------------------------------------- |
+| `task`, `group`            | The data. While dragging, the task as it would be saved       |
+| `start`, `end`, `duration` | Text that is as precise as the view, down to seconds          |
+| `rows`                     | The built-in rows, to put them into your own frame            |
+| `dragType`                 | `"move"`, `"resize-left"`, `"resize-right"` or `null`         |
+| `heldBy`                   | Tasks that keep this one from moving further (`autoSchedule`) |
+
 ## What can be replaced
 
 | Prop                     | Replaces                 |

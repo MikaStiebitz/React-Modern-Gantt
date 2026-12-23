@@ -84,6 +84,28 @@ export const OPTION_GROUPS: { title: string; options: Option[] }[] = [
           { id: "today", label: "Today", value: "Today" },
         ],
       },
+      {
+        kind: "select",
+        prop: "tooltip",
+        label: "Tooltip",
+        default: "standard",
+        values: [
+          { id: "standard", label: "Dates and duration", value: undefined },
+          {
+            id: "all",
+            label: "All details",
+            value: [
+              "group",
+              "start",
+              "end",
+              "duration",
+              "progress",
+              "predecessors",
+            ],
+          },
+          { id: "none", label: "None", value: false },
+        ],
+      },
     ],
   },
   {
@@ -263,6 +285,17 @@ export const OPTION_GROUPS: { title: string; options: Option[] }[] = [
           { id: "auto", label: "Automatic", value: "auto" },
           { id: "day", label: "Days", value: { unit: "day", step: 1 } },
           { id: "week", label: "Weeks", value: { unit: "week", step: 1 } },
+          { id: "hour", label: "Hours", value: { unit: "hour", step: 1 } },
+          {
+            id: "quarter-hour",
+            label: "15 minutes",
+            value: { unit: "minute", step: 15 },
+          },
+          {
+            id: "second",
+            label: "Seconds",
+            value: { unit: "second", step: 1 },
+          },
           { id: "none", label: "None", value: "none" },
         ],
       },
@@ -277,6 +310,8 @@ export const OPTION_GROUPS: { title: string; options: Option[] }[] = [
         label: "View",
         default: "month",
         values: list(
+          ["second", "Seconds"],
+          ["minute", "Minutes"],
           ["hour", "Hours"],
           ["day", "Days"],
           ["week", "Weeks"],

@@ -101,6 +101,8 @@ export const OPTION_GROUPS: { title: string; options: Option[] }[] = [
               "duration",
               "progress",
               "predecessors",
+              "slack",
+              "deadline",
             ],
           },
           { id: "none", label: "None", value: false },
@@ -152,7 +154,15 @@ export const OPTION_GROUPS: { title: string; options: Option[] }[] = [
             label: "All",
             value: ["start", "end", "duration", "progress", "predecessors"],
           },
+          { id: "slack", label: "Slack", value: ["slack"] },
         ],
+      },
+      {
+        kind: "switch",
+        prop: "allowListResize",
+        label: "Resize the list",
+        hint: "Pull its edge",
+        default: false,
       },
       {
         kind: "select",
@@ -229,6 +239,17 @@ export const OPTION_GROUPS: { title: string; options: Option[] }[] = [
         ],
       },
       {
+        kind: "select",
+        prop: "linkShape",
+        label: "Corners of the lines",
+        default: "rounded",
+        values: list(
+          ["rounded", "Rounded"],
+          ["square", "Square"],
+          ["curved", "Curved"],
+        ),
+      },
+      {
         kind: "switch",
         prop: "showCriticalPath",
         label: "Critical path",
@@ -277,6 +298,24 @@ export const OPTION_GROUPS: { title: string; options: Option[] }[] = [
         default: false,
       },
       {
+        kind: "switch",
+        prop: "allowRename",
+        label: "Rename tasks",
+        hint: "Double click or F2",
+        default: false,
+      },
+      {
+        kind: "select",
+        prop: "selectionMode",
+        label: "Selecting",
+        default: "multiple",
+        values: list(
+          ["multiple", "Several, with Ctrl or Cmd"],
+          ["single", "One task"],
+          ["none", "Off"],
+        ),
+      },
+      {
         kind: "select",
         prop: "snap",
         label: "Steps",
@@ -319,6 +358,21 @@ export const OPTION_GROUPS: { title: string; options: Option[] }[] = [
           ["quarter", "Quarters"],
           ["year", "Years"],
         ),
+      },
+      {
+        kind: "select",
+        prop: "calendar",
+        label: "Working days",
+        default: "all",
+        values: [
+          { id: "all", label: "Every day", value: undefined },
+          { id: "week", label: "Monday to Friday", value: {} },
+          {
+            id: "six",
+            label: "Monday to Saturday",
+            value: { workingDays: [1, 2, 3, 4, 5, 6] },
+          },
+        ],
       },
       {
         kind: "switch",

@@ -54,6 +54,21 @@ Links that would form a circle cannot be created. While dragging, the line turns
 
 `showCriticalPath` marks the tasks that decide when the project ends. If one of them takes longer, the whole project does. A free weekend between two tasks does not count as spare time, a free weekday does.
 
+To see how much time every task has left, add `"slack"` to `columns` or `tooltip`. It is the number of days a task can be late without delaying the end of the project.
+
+## Look of the lines
+
+`linkShape` is `"rounded"`, `"square"` or `"curved"`. `getLinkColor` colours single lines:
+
+```tsx
+<GanttChart
+  linkShape="curved"
+  getLinkColor={(link, isCritical) =>
+    link.lag > 0 && !isCritical ? "#b45309" : undefined
+  }
+/>
+```
+
 ## Compare with the original plan
 
 Store the planned dates in `baseline` and set `showBaselines`. A thin bar below every task shows where it was supposed to be.

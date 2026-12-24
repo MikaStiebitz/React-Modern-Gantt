@@ -1,8 +1,15 @@
 import { addDays } from "date-fns";
+import {
+  createWorkCalendar,
+  type CalendarOptions,
+  type WorkCalendar,
+} from "../core/calendar";
 import { DAY_MS, toDate, wallTime } from "../core/dates";
+import { breaksLimits, getTaskLimits } from "../core/limits";
 import { resolveLinks, withDependency, withoutDependency } from "../core/links";
-import { normalizeGroups, normalizeTask } from "../core/normalize";
-import { createsCycle, pushDependents } from "../core/schedule";
+import { getTaskSpan, normalizeGroups, normalizeTask } from "../core/normalize";
+import { createsCycle, pushDependents, schedulePlan } from "../core/schedule";
+import { placeOnCalendar, shiftByWork } from "../core/work";
 import type {
   DateInput,
   DependencyType,
@@ -38,7 +45,7 @@ export type GanttOperation =
   | {
       type: "move_task";
       taskId: string;
-      /** Shift by this many days. Negative values move it earlier. */
+      /** Shift by this many days, or working days with a calendar. */
       days?: number;
       /** Or move it to this start, keeping its length. */
       startDate?: DateInput;
@@ -53,11 +60,21 @@ export type GanttOperation =
       linkType?: DependencyType;
       lag?: number;
     }
-  | { type: "unlink_tasks"; from: string; to: string };
+  | { type: "unlink_tasks"; from: string; to: string }
+  | {
+      type: "arrange_tasks";
+      /**
+       * `"fix"` moves only tasks that break a link. `"earliest"` also pulls
+       * linked tasks forward. Default: `"fix"`
+       */
+      mode?: "fix" | "earliest";
+    };
 
 export interface ApplyOptions {
   /** Moves tasks later when an operation breaks a dependency. Default: false */
   autoSchedule?: boolean | "push";
+  /** Counts in working days and skips free ones. `{}`: Monday to Friday */
+  calendar?: CalendarOptions;
 }
 
 export interface OperationResult {
@@ -134,7 +151,10 @@ function checkTask(task: TaskInput): Task {
 }
 
 class Plan {
-  constructor(public groups: TaskGroup[]) {}
+  constructor(
+    public groups: TaskGroup[],
+    private calendar: WorkCalendar | null,
+  ) {}
 
   group(id: unknown): TaskGroup {
     return (
@@ -175,7 +195,7 @@ class Plan {
   }
 
   /** Returns the id of whatever changed. */
-  run(operation: GanttOperation): string {
+  run(operation: GanttOperation): string | undefined {
     switch (operation.type) {
       case "add_group": {
         const { type: _type, ...input } = operation;
@@ -237,20 +257,9 @@ class Plan {
         if (days !== undefined && !Number.isFinite(days)) {
           fail('"days" must be a number.');
         }
-        let shift = days ?? 0;
-        if (startDate !== undefined) {
-          const target = requireDate(startDate, "startDate");
-          shift = (wallTime(target) - wallTime(task.startDate)) / DAY_MS;
-        }
-        const by = (date: Date) =>
-          Number.isInteger(shift)
-            ? addDays(date, shift)
-            : new Date(date.getTime() + shift * DAY_MS);
-        const moved = {
-          ...task,
-          startDate: by(task.startDate),
-          endDate: by(task.endDate),
-        };
+        const target =
+          startDate === undefined ? null : requireDate(startDate, "startDate");
+        const moved = this.moveTask(task, days ?? 0, target);
         if (groupId && groupId !== group.id) {
           this.group(groupId);
           this.editGroup(group.id, (old) => ({
@@ -303,11 +312,73 @@ class Plan {
         this.saveTask(group.id, next);
         return operation.to;
       }
+      case "arrange_tasks": {
+        const { mode = "fix" } = operation;
+        if (mode !== "fix" && mode !== "earliest") {
+          fail('"mode" must be "fix" or "earliest".');
+        }
+        this.groups = schedulePlan(this.groups, {
+          mode,
+          calendar: this.calendar,
+        });
+        return undefined;
+      }
       default:
         return fail(
           `Unknown operation "${String((operation as { type?: unknown })?.type)}".`,
         );
     }
+  }
+
+  /** Moves later what the change of a task leaves in a wrong place. */
+  push(id: string) {
+    pushDependents(this.groups, id, { calendar: this.calendar }).forEach(
+      ({ groupId, task }) => this.saveTask(groupId, task),
+    );
+  }
+
+  /** `minDate` and `maxDate` of a task count for everybody who moves it. */
+  checkLimits(before: TaskGroup[]) {
+    const old = new Map(
+      before.flatMap(({ tasks }) => tasks.map((task) => [task.id, task])),
+    );
+    this.groups.forEach(({ tasks }) =>
+      tasks.forEach((task) => {
+        const previous = old.get(task.id);
+        if (task === previous || !(task.minDate || task.maxDate)) return;
+        const isBroken = breaksLimits(
+          previous ? getTaskSpan(previous) : null,
+          getTaskSpan(task),
+          getTaskLimits(task, null),
+        );
+        if (isBroken) {
+          fail(
+            `"${task.id}" would leave the time between its "minDate" and "maxDate".`,
+          );
+        }
+      }),
+    );
+  }
+
+  private moveTask(task: Task, days: number, target: Date | null): Task {
+    const { calendar } = this;
+    if (calendar) {
+      return target
+        ? placeOnCalendar(task, calendar.nextWorkingTime(target), calendar)
+        : shiftByWork(task, days * DAY_MS, calendar);
+    }
+    const shift = target
+      ? (wallTime(target) - wallTime(task.startDate)) / DAY_MS
+      : days;
+    const by = (date: Date) =>
+      Number.isInteger(shift)
+        ? addDays(date, shift)
+        : new Date(date.getTime() + shift * DAY_MS);
+    return {
+      ...task,
+      startDate: by(task.startDate),
+      endDate: by(task.endDate),
+    };
   }
 
   private dropLinksTo(taskId: string) {
@@ -339,7 +410,11 @@ export function applyGanttOperations(
   operations: readonly GanttOperation[],
   options: ApplyOptions = {},
 ): { tasks: TaskGroup[]; results: OperationResult[] } {
-  const plan = new Plan(normalizeGroups(tasks));
+  const { calendar, autoSchedule } = options;
+  const plan = new Plan(
+    normalizeGroups(tasks),
+    calendar ? createWorkCalendar(calendar) : null,
+  );
   const results = operations.map((operation): OperationResult => {
     const type = String((operation as { type?: unknown } | null)?.type);
     const before = plan.groups;
@@ -348,11 +423,8 @@ export function applyGanttOperations(
         fail("An operation must be an object.");
       }
       const id = plan.run(operation);
-      if (options.autoSchedule && DATE_OPERATIONS.includes(type)) {
-        pushDependents(plan.groups, id).forEach(({ groupId, task }) =>
-          plan.saveTask(groupId, task),
-        );
-      }
+      if (id && autoSchedule && DATE_OPERATIONS.includes(type)) plan.push(id);
+      plan.checkLimits(before);
       return { ok: true, type, id };
     } catch (error) {
       if (!(error instanceof OperationError)) throw error;

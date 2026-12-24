@@ -47,6 +47,11 @@ const taskFields: Record<string, JsonSchema> = {
     description:
       'Ids of tasks that must finish first. "id:SS" starts together, "id:FF" finishes together, "id:FS+2" waits two days.',
   },
+  minDate: text(`The task cannot start before this date. ${DATE}`),
+  maxDate: text(`The task has to end by this date. ${DATE}`),
+  deadline: text(
+    `Date the task should be done by. Marked in the chart, but it can be missed. ${DATE}`,
+  ),
 };
 
 const tool = (
@@ -115,7 +120,8 @@ export const ganttTools: GanttTool[] = [
       taskId,
       days: {
         type: "number",
-        description: "Days to move by. Negative values move it earlier.",
+        description:
+          "Days to move by, or working days if the plan has a calendar. Negative values move it earlier.",
       },
       startDate: text(`New start, instead of "days". ${DATE}`),
       groupId: text("Id of the group to put the task into."),
@@ -149,6 +155,19 @@ export const ganttTools: GanttTool[] = [
     "Removes the dependency between two tasks.",
     { from: text("Id of the first task."), to: text("Id of the second task.") },
     ["from", "to"],
+  ),
+  tool(
+    "arrange_tasks",
+    "Arranges all linked tasks at once, so that every dependency is respected. Locked tasks stay where they are.",
+    {
+      mode: {
+        type: "string",
+        enum: ["fix", "earliest"],
+        description:
+          "fix: moves only tasks that break a dependency (default). earliest: also moves linked tasks forward, so that no time is lost.",
+      },
+    },
+    [],
   ),
 ];
 

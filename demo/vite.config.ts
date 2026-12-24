@@ -34,6 +34,10 @@ export default defineConfig({
         replacement: library("agent/index.ts"),
       },
       {
+        find: "react-modern-gantt/locales",
+        replacement: library("locales/index.ts"),
+      },
+      {
         find: "react-modern-gantt/core",
         replacement: library("core/index.ts"),
       },

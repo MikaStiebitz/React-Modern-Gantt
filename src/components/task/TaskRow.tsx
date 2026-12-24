@@ -1,11 +1,18 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import { layoutGroup } from "../../core/layout";
 import { resolveSnap } from "../../core/snap";
 import { createTimeScale } from "../../core/timeScale";
 import { useInstanceId } from "../../hooks/internal";
+import { englishTexts } from "../../locales/en";
 import { replaceTask, useTaskData } from "../../hooks/useTaskData";
 import { useTaskDrag, type DragPreview } from "../../hooks/useTaskDrag";
-import { ViewMode, type Task, type TaskRowProps } from "../../types";
+import {
+  ViewMode,
+  type Task,
+  type TaskEditAction,
+  type TaskGroup,
+  type TaskRowProps,
+} from "../../types";
 import Tooltip from "../ui/Tooltip";
 import GanttRow from "./GanttRow";
 
@@ -67,12 +74,29 @@ const TaskRow: React.FC<TaskRowProps> = ({
     scrollRef: scrollContainerRef ?? gridRef,
     scale,
     snap: resolveSnap("auto", viewMode),
-    bounds: infiniteScroll ? null : scale,
+    getRules: () => ({
+      limits: infiniteScroll ? null : scale,
+      canMove: allowTaskMove,
+      canRegroup: false,
+    }),
+    progressStep: 1,
+    minBarWidth: 8,
+    holdDelay: 280,
+    edgeSize: 48,
+    edgeSpeed: 1_100,
     smooth: smoothDragging,
     threshold: movementThreshold,
     onCommit: save,
     onAutoScroll: onAutoScrollChange,
   });
+
+  const can = useCallback(
+    (_task: Task, _group: TaskGroup, action: TaskEditAction) =>
+      (action === "move" && allowTaskMove) ||
+      (action === "resize" && allowTaskResize) ||
+      (action === "progress" && allowProgressEdit),
+    [allowTaskMove, allowTaskResize, allowProgressEdit],
+  );
 
   if (!groups[0]) return null;
   const [shown] = preview
@@ -99,11 +123,8 @@ const TaskRow: React.FC<TaskRowProps> = ({
         selected={NOTHING}
         critical={null}
         editMode={editMode}
-        allowProgressEdit={allowProgressEdit}
-        allowTaskResize={allowTaskResize}
-        allowTaskMove={allowTaskMove}
+        can={can}
         showProgress={showProgress}
-        allowLinking={false}
         linked={NOTHING}
         showBaselines={false}
         labels="inside"
@@ -111,6 +132,7 @@ const TaskRow: React.FC<TaskRowProps> = ({
         instanceId={instanceId}
         className={className}
         describeOptions={{ viewMode }}
+        texts={englishTexts}
         getTaskColor={getTaskColor}
         renderTask={renderTask}
         onDragStart={startDrag}

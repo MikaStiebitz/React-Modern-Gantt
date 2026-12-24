@@ -1,10 +1,12 @@
 import { format, isValid } from "date-fns";
 import { isMidnight } from "../core/dates";
 import { resolveLinks } from "../core/links";
+import { createWorkCalendar, type CalendarOptions } from "../core/calendar";
+import { isLate } from "../core/limits";
 import { getTaskSpan, normalizeGroups } from "../core/normalize";
 import { getCriticalPath } from "../core/schedule";
 import { DAY_MS, HOUR_MS, wallTime } from "../core/dates";
-import { formatTaskDuration } from "../utils/format";
+import { formatTaskDuration, type FormatOptions } from "../utils/format";
 import type { Task, TaskGroup, TaskGroupInput } from "../types/core";
 
 /** Local date, without a time when it is midnight. The inverse of `toDate`. */
@@ -36,6 +38,9 @@ export function serializeGantt(tasks: readonly TaskGroupInput[]): {
             endDate: toDateString(task.baseline.endDate),
           },
         }),
+        ...(task.minDate && { minDate: toDateString(task.minDate) }),
+        ...(task.maxDate && { maxDate: toDateString(task.maxDate) }),
+        ...(task.deadline && { deadline: toDateString(task.deadline) }),
       })),
     })),
   };
@@ -93,7 +98,11 @@ export function parseGantt(input: unknown): {
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? "" : "s"}`;
 
-function describe(task: Task, now: Date): string {
+function describe(
+  task: Task,
+  now: Date,
+  calendar: FormatOptions["calendar"],
+): string {
   const span = getTaskSpan(task);
   const facts: string[] = [];
   if (task.milestone) {
@@ -103,11 +112,13 @@ function describe(task: Task, now: Date): string {
     const hours = (span.end.getTime() - span.start.getTime()) / HOUR_MS;
     facts.push(
       `${toDateString(task.startDate)} to ${toDateString(task.endDate)}`,
-      Number.isInteger(days)
-        ? plural(days, "day")
-        : Number.isInteger(hours * 10)
-          ? plural(hours, "hour")
-          : formatTaskDuration(task),
+      calendar && Number.isInteger(days)
+        ? formatTaskDuration(task, { calendar })
+        : Number.isInteger(days)
+          ? plural(days, "day")
+          : Number.isInteger(hours * 10)
+            ? plural(hours, "hour")
+            : formatTaskDuration(task),
     );
   }
   if (task.percent !== undefined) facts.push(`${task.percent}% done`);
@@ -116,6 +127,13 @@ function describe(task: Task, now: Date): string {
   }
   if (task.dependencies?.length) {
     facts.push(`after ${task.dependencies.join(" and ")}`);
+  }
+  if (task.minDate) facts.push(`not before ${toDateString(task.minDate)}`);
+  if (task.maxDate) facts.push(`has to end by ${toDateString(task.maxDate)}`);
+  if (task.deadline) {
+    facts.push(
+      `deadline ${toDateString(task.deadline)}${isLate(task, span) ? " (missed)" : ""}`,
+    );
   }
   if (task.locked) facts.push("locked");
   return `- ${task.id} "${task.name}": ${facts.join(", ")}`;
@@ -128,9 +146,12 @@ function describe(task: Task, now: Date): string {
  */
 export function describeGantt(
   tasks: readonly TaskGroupInput[],
-  options: { now?: Date } = {},
+  options: { now?: Date; calendar?: CalendarOptions } = {},
 ): string {
   const { now = new Date() } = options;
+  const calendar = options.calendar
+    ? createWorkCalendar(options.calendar)
+    : null;
   const groups = normalizeGroups(tasks);
   const lines = [`Today is ${format(now, "yyyy-MM-dd (EEEE)")}.`];
   if (groups.length === 0) lines.push("The plan is empty.");
@@ -138,10 +159,10 @@ export function describeGantt(
     lines.push(
       "",
       `Group ${group.id} "${group.name}"${group.tasks.length ? "" : " (no tasks)"}`,
-      ...group.tasks.map((task) => describe(task, now)),
+      ...group.tasks.map((task) => describe(task, now, calendar)),
     );
   });
-  const critical = getCriticalPath(groups);
+  const critical = getCriticalPath(groups, { calendar });
   if (critical.length > 1) {
     lines.push("", `Critical path: ${critical.join(" > ")}`);
   }

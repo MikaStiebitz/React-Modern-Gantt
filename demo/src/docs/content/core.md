@@ -31,8 +31,24 @@ Here, a date is converted to a position in exactly one function. A column always
 | `resolveDrag(options)`                            | New dates for a drag                |
 | `pushDependents(...)`                             | Moves tasks that would break a link |
 | `getCriticalPath(...)`                            | Tasks that decide the end date      |
+| `getSlack(...)`                                   | Free days of every task             |
+| `schedulePlan(...)`                               | Arranges all linked tasks at once   |
+| `createWorkCalendar(options)`                     | Counts and adds working days        |
 | `findDependencyCycle(...)`, `createsCycle(...)`   | Find links in a circle              |
 | `parseDependency(text)`, `formatDependency(link)` | Read and write `"plan:FS+2"`        |
 | `normalizeGroups(groups)`                         | Checks data and converts dates      |
 
 The types describe all parameters.
+
+## Working days
+
+```tsx
+import { createWorkCalendar } from "react-modern-gantt/core";
+
+const calendar = createWorkCalendar({ holidays: ["2026-05-01"] });
+
+calendar.isWorkingDay(new Date(2026, 4, 1)); // false
+calendar.nextWorkingTime(new Date(2026, 4, 1)); // Monday, 4 May
+```
+
+`pushDependents`, `schedulePlan`, `getSlack`, `getCriticalPath`, `resolveDrag` and `resolveNudge` accept such a calendar.

@@ -7,15 +7,18 @@ import {
   type TooltipProps,
 } from "../../types";
 import {
+  formatTaskDate,
   formatTaskDuration,
   formatTaskSpan,
   resolveLocale,
+  resolveTexts,
+  type FormatOptions,
 } from "../../utils/format";
 
 const ACTIONS = {
-  move: "Moving task",
-  "resize-left": "Changing start",
-  "resize-right": "Changing end",
+  move: "moving",
+  "resize-left": "changingStart",
+  "resize-right": "changingEnd",
 } as const;
 
 const DEFAULT_ITEMS: readonly GanttTooltipItem[] = ["start", "end", "duration"];
@@ -34,35 +37,53 @@ const Tooltip: React.FC<TooltipProps> = ({
   locale,
   items = showProgress ? [...DEFAULT_ITEMS, "progress"] : DEFAULT_ITEMS,
   heldBy = NO_TASKS,
+  problem = null,
+  texts: ownTexts,
+  dateFormats,
+  calendar,
+  slack,
   getTaskName = (id) => id,
   renderTooltip,
 }) => {
-  const { start, end } = formatTaskSpan(task, {
+  const texts = resolveTexts(ownTexts);
+  const options: FormatOptions = {
     endDateMode,
     viewMode,
     locale: resolveLocale(locale),
-  });
-  const duration = task.milestone ? "" : formatTaskDuration(task, endDateMode);
+    texts,
+    dateFormats,
+    calendar,
+  };
+  const { start, end } = formatTaskSpan(task, options);
+  const duration = task.milestone ? "" : formatTaskDuration(task, options);
 
   const builtIn: Record<
     Exclude<GanttTooltipItem, GanttTooltipRow>,
     [label: string, value: React.ReactNode]
   > = {
-    group: ["Group", group?.name],
-    start: [task.milestone ? "Date" : "Start", start],
-    end: ["End", task.milestone ? null : end],
-    duration: ["Duration", duration],
+    group: [texts.group, group?.name],
+    start: [task.milestone ? texts.date : texts.start, start],
+    end: [texts.end, task.milestone ? null : end],
+    duration: [texts.duration, duration],
     progress: [
-      "Progress",
+      texts.progress,
       typeof task.percent === "number" && !task.milestone
         ? `${task.percent}%`
         : null,
     ],
     predecessors: [
-      "After",
+      texts.predecessors,
       task.dependencies
         ?.map((value) => getTaskName(parseDependency(value, task.id).from))
         .join(", "),
+    ],
+    slack: [
+      texts.slack,
+      slack === undefined ? null : texts.days(Math.floor(slack)),
+    ],
+    deadline: [
+      texts.deadline,
+      task.deadline ? formatTaskDate(task.deadline, options) : null,
     ],
   };
 
@@ -103,6 +124,7 @@ const Tooltip: React.FC<TooltipProps> = ({
           group,
           position,
           dragType,
+          problem,
           startDate: task.startDate,
           endDate: task.endDate,
           viewMode,
@@ -115,16 +137,17 @@ const Tooltip: React.FC<TooltipProps> = ({
       ) : (
         <>
           <div className="rmg-tooltip-title" data-rmg-component="tooltip-title">
-            {task.name || "Unnamed Task"}
+            {task.name || texts.unnamedTask}
           </div>
           {dragType && (
             <div
-              className="rmg-tooltip-action"
+              className={`rmg-tooltip-action ${problem ? "rmg-tooltip-problem" : ""}`}
               data-rmg-component="tooltip-action"
             >
-              {heldBy.length > 0
-                ? `Held back by ${heldBy.map(({ name }) => name).join(", ")}`
-                : ACTIONS[dragType]}
+              {problem ??
+                (heldBy.length > 0
+                  ? texts.heldBack(heldBy.map(({ name }) => name))
+                  : texts[ACTIONS[dragType]])}
             </div>
           )}
           {rows}

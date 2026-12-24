@@ -13,9 +13,11 @@ export const DOC_GROUPS = [
     pages: [
       { slug: "editing", title: "Editing" },
       { slug: "dependencies", title: "Dependencies" },
+      { slug: "planning-rules", title: "Working days and rules" },
       { slug: "arrangement", title: "Arrangement" },
       { slug: "themes", title: "Themes" },
       { slug: "time", title: "Views, scrolling and zoom" },
+      { slug: "languages", title: "Languages and formats" },
       { slug: "templates", title: "Templates" },
       { slug: "custom-parts", title: "Custom parts" },
       { slug: "export", title: "Export" },

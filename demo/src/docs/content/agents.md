@@ -53,8 +53,11 @@ This entry point does not import React, so it also works on a server. In a compo
 | `remove_task`  | `taskId`                                      |
 | `link_tasks`   | `from`, `to`, optionally `linkType` and `lag` |
 | `unlink_tasks` | `from`, `to`                                  |
+| `arrange_tasks` | Nothing, optionally `mode`                   |
 
-Operations that make no sense are refused: unknown ids, an end before the start, or links in a circle. The rest is still applied.
+Operations that make no sense are refused: unknown ids, an end before the start, or links in a circle. The rest is still applied. `minDate` and `maxDate` of a task hold here as well.
+
+With `calendar` in the options, days are working days. Pass the same calendar to `describeGantt`, so that the model reads the lengths in working days, too.
 
 ## Create a whole plan
 

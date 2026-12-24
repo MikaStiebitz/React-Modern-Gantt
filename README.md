@@ -24,7 +24,7 @@ An interactive Gantt chart for React 17, 18 and 19.
 ## Why this one
 
 - **It stays precise.** Dates, bars, links and tooltip share one time scale. Nothing drifts while you scroll, zoom or drag, from a view of seconds up to years.
-- **It plans with you.** Four types of dependencies, automatic scheduling, critical path, baselines, milestones and undo. Switch on only what you need.
+- **It plans with you.** Four types of dependencies, automatic scheduling, working days and holidays, critical path, deadlines and undo. Switch on only what you need.
 - **It fits your layout.** Move, reorder or leave out the list, columns, dates and toolbar. Seven themes, light and dark, or your own colours.
 - **It works for everyone.** Mouse, touch and keyboard, on phones as well as on large screens.
 - **It is ready for AI agents.** A language model can read and change a plan through checked operations.
@@ -136,6 +136,9 @@ interface Task {
   dependencies?: string[]; // "design", "design:SS", "design:FS+2"
   milestone?: boolean;
   locked?: boolean; // cannot be moved, resized or pushed
+  minDate?: Date | string | number; // limits for moving and resizing
+  maxDate?: Date | string | number;
+  deadline?: Date | string | number; // marked, red once it is missed
   baseline?: { startDate; endDate }; // the original plan
 }
 
@@ -180,13 +183,38 @@ People can move, resize, create, regroup and delete tasks. Each of these is a pr
 <GanttChart tasks={tasks} snap={{ unit: "minute", step: 15 }} />
 ```
 
-| Input    | What it does                                                                   |
-| -------- | ------------------------------------------------------------------------------ |
-| Mouse    | Drag to move, pull the ends to resize, Ctrl or Cmd and click to select several |
-| Touch    | Swipe to scroll. Hold a task, or tap it first, to move it                      |
-| Keyboard | Arrows move, Shift and arrows resize, L links, Delete removes, Escape cancels  |
+| Input    | What it does                                                                                                |
+| -------- | ----------------------------------------------------------------------------------------------------------- |
+| Mouse    | Drag to move, pull the ends to resize, Ctrl or Cmd and click to select several                              |
+| Touch    | Swipe to scroll. Hold a task, or tap it first, to move it                                                   |
+| Keyboard | Arrows move, Shift and arrows resize, L links, Delete removes, Escape cancels. `shortcuts` changes the keys |
 
 [More about editing](https://react-modern-gantt.vercel.app/docs/editing)
+
+### Working days and rules
+
+```jsx
+<GanttChart
+  tasks={tasks}
+  calendar={{ holidays: [{ date: "2026-05-01", name: "Labour Day" }] }}
+  maxDate="2026-06-30"
+  canEditTask={(task) => task.owner === user.id}
+  validateChange={({ task }) => isRoomFree(task) || "The room is taken"}
+/>
+```
+
+With a `calendar`, tasks keep their number of working days and skip weekends and holidays. If a rule refuses a change, the tooltip shows the reason while dragging. [More about working days and rules](https://react-modern-gantt.vercel.app/docs/planning-rules)
+
+### Languages
+
+```jsx
+import { de } from "date-fns/locale";
+import { germanTexts } from "react-modern-gantt/locales";
+
+<GanttChart tasks={tasks} locale={de} texts={germanTexts} />;
+```
+
+English, German, Spanish and French are included. You can also replace single words with `texts`, and date formats with `dateFormats`. [More about languages](https://react-modern-gantt.vercel.app/docs/languages)
 
 ### Arrangement
 

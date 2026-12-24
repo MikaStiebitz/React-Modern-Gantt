@@ -1,10 +1,14 @@
 import type React from "react";
 import type { Locale } from "date-fns";
+import type { CalendarOptions, WorkCalendar } from "../core/calendar";
 import type { EndDateMode } from "../core/normalize";
 import type { GanttLayout, GanttTaskLabels } from "../core/layout";
+import type { LinkShape } from "../core/links";
 import type { SnapOption } from "../core/snap";
 import type { WeekStart } from "../core/timeScale";
+import type { GanttTextsInput } from "../locales/types";
 import type { GanttThemeName, GanttThemeTokens } from "../themes";
+import type { GanttShortcuts } from "../utils/shortcuts";
 import type {
   DateInput,
   DependencyLink,
@@ -26,6 +30,68 @@ export type TaskDragType =
 
 /** A view mode, as enum member or as plain string. */
 export type ViewModeInput = ViewMode | `${ViewMode}`;
+
+/** A date-fns pattern such as `"dd.MM.yyyy"`, or a function. */
+export type DateFormat = string | ((date: Date) => string);
+
+/** How dates are written. What you leave out stays as it is. */
+export interface GanttDateFormats {
+  /** Lower row of the header, for each view. */
+  columns?: Partial<Record<`${ViewMode}`, DateFormat>>;
+  /** Upper row of the header, for each view. */
+  bands?: Partial<Record<`${ViewMode}`, DateFormat>>;
+  /** Tooltip and screen readers. Default: `"EEE d MMM yyyy"` */
+  date?: DateFormat;
+  /** Columns of the list. Default: `"d MMM"` */
+  shortDate?: DateFormat;
+  /** Default: `"HH:mm"` */
+  time?: DateFormat;
+  /** Default: `"HH:mm:ss"` */
+  timeWithSeconds?: DateFormat;
+}
+
+/** What people can do with a task. */
+export type TaskEditAction =
+  "move" | "resize" | "progress" | "regroup" | "link" | "rename" | "delete";
+
+/** A change that is about to happen. */
+export interface GanttChange {
+  type: TaskEditAction | "unlink";
+  /** The task after the change. For `"delete"` the one that goes. */
+  task: Task;
+  /** The task before the change. */
+  previous: Task;
+  groupId: string;
+  /** Other tasks that move along. */
+  others: Task[];
+  /** All data after the change. */
+  tasks: TaskGroup[];
+}
+
+/** Numbers behind the behaviour of the chart. All of them are optional. */
+export interface GanttTuning {
+  /** Narrowest and widest column when zooming. Default: 6 and 800 */
+  minUnitWidth?: number;
+  maxUnitWidth?: number;
+  /** Factor of one zoom step. Default: 1.25 */
+  zoomStep?: number;
+  /** Bars never get narrower than this. Default: 8 */
+  minBarWidth?: number;
+  /** From this many tasks on, only visible ones are rendered. Default: 200 */
+  virtualizeFrom?: number;
+  /** How long a finger rests on a task to pick it up, in ms. Default: 280 */
+  holdDelay?: number;
+  /** Distance from the edge where dragging starts to scroll. Default: 48 */
+  edgeSize?: number;
+  /** Scroll speed at the very edge, in pixels per second. Default: 1100 */
+  edgeSpeed?: number;
+}
+
+export interface GroupRenderProps {
+  group: TaskGroup;
+  /** Only the tree layout has collapsed groups. */
+  isCollapsed: boolean;
+}
 
 /** Drawn as a vertical line, or as a shaded range when `endDate` is set. */
 export interface GanttMarker {
@@ -68,6 +134,8 @@ export type GanttColumn =
   | "duration"
   | "progress"
   | "predecessors"
+  | "slack"
+  | "deadline"
   | GanttColumnDefinition;
 
 export interface TaskListRenderProps {
@@ -93,6 +161,8 @@ export interface TooltipRenderProps {
   group?: TaskGroup;
   position: { x: number; y: number };
   dragType: "move" | "resize-left" | "resize-right" | null;
+  /** Why the change would not be saved, if there is a reason. */
+  problem: string | null;
   startDate: Date;
   endDate: Date;
   viewMode: ViewMode;
@@ -120,6 +190,8 @@ export type GanttTooltipItem =
   | "duration"
   | "progress"
   | "predecessors"
+  | "slack"
+  | "deadline"
   | GanttTooltipRow;
 
 export interface ViewModeSelectorRenderProps {
@@ -350,6 +422,89 @@ export interface GanttChartProps {
   tooltip?: false | readonly GanttTooltipItem[];
   /** Shown instead of the rows when there are no groups. */
   emptyState?: React.ReactNode;
+
+  // Calendar and limits
+  /**
+   * Working days and holidays. Tasks then keep their number of working days,
+   * never start or end on a free day, and lag counts working days. `{}` means
+   * Monday to Friday. Default: every day counts
+   */
+  calendar?: CalendarOptions;
+  /** Tasks cannot be moved before this date. */
+  minDate?: DateInput;
+  /** Tasks cannot be moved past this date. The day itself is included. */
+  maxDate?: DateInput;
+
+  // Words and dates
+  /**
+   * Replaces words in the chart. Complete translations are in
+   * `react-modern-gantt/locales`.
+   */
+  texts?: GanttTextsInput;
+  /** Replaces the way dates and times are written. */
+  dateFormats?: GanttDateFormats;
+
+  // Rules for editing
+  /**
+   * Decides for every task what people can do with it. Handles that lead to
+   * nothing are not shown. The general switches such as `allowTaskMove` still
+   * apply.
+   */
+  canEditTask?: (
+    task: Task,
+    group: TaskGroup,
+    action: TaskEditAction,
+  ) => boolean;
+  /**
+   * Checks a change before it is saved. Return `false` or a reason to refuse
+   * it. Runs while dragging, so it has to be fast and must not change anything.
+   */
+  validateChange?: (change: GanttChange) => boolean | string;
+  /** Lets people rename a task with a double click or F2. Default: false */
+  allowRename?: boolean;
+  /** Progress moves in steps of this many percent. Default: 1 */
+  progressStep?: number;
+  /** Changes the keys, or turns them off with `false`. */
+  shortcuts?: GanttShortcuts | false;
+
+  // Selection
+  /** Default: `"multiple"`, with Ctrl or Cmd */
+  selectionMode?: "none" | "single" | "multiple";
+  /** Ids of the selected tasks, if you control them. */
+  selectedTaskIds?: readonly string[];
+  defaultSelectedTaskIds?: readonly string[];
+  onSelectionChange?: (taskIds: string[]) => void;
+  /** Right click on a task, or the menu key. */
+  onTaskContextMenu?: (
+    event: React.MouseEvent,
+    task: Task,
+    group: TaskGroup,
+  ) => void;
+
+  // Rows
+  /** Hides tasks for which this returns `false`. They stay in the data. */
+  filterTask?: (task: Task, group: TaskGroup) => boolean;
+  /** Order of the tasks within their group. The data keeps its order. */
+  sortTasks?: (a: Task, b: Task) => number;
+  /** Leaves out groups that have no task to show. Default: false */
+  hideEmptyGroups?: boolean;
+  /** Replaces the name of a group in the list. */
+  renderGroup?: (props: GroupRenderProps) => React.ReactNode;
+  /** Lets people change the width of the list. Default: false */
+  allowListResize?: boolean;
+  onTaskListWidthChange?: (width: number) => void;
+
+  // Links
+  /** Corners of the lines between tasks. Default: `"rounded"` */
+  linkShape?: LinkShape;
+  /** Any CSS colour for a link, or nothing for the usual one. */
+  getLinkColor?: (
+    link: Required<DependencyLink>,
+    isCritical: boolean,
+  ) => string | undefined;
+
+  /** Fine-tuning. The defaults suit almost every chart. */
+  tuning?: GanttTuning;
   maxHeight?: string | number; // Max height for the chart body (enables vertical scrolling with sticky headers)
 }
 export interface TaskRowProps {
@@ -405,6 +560,7 @@ export interface TaskListProps {
   className?: string;
   onGroupClick?: (group: TaskGroup) => void;
   viewMode?: ViewMode;
+  renderGroup?: (props: GroupRenderProps) => React.ReactNode;
   /** Must match the GanttChart `stackTasks` setting so group heights line up */
   stackTasks?: boolean;
   showTimelineHeader?: boolean; // Pass through for styling adjustments
@@ -443,6 +599,8 @@ export interface TaskItemProps {
   /** Height of the bar in pixels. Default: `--rmg-task-height` */
   heightPx?: number;
   isSelected?: boolean;
+  /** Tells screen readers that the task can be selected. Default: true */
+  isSelectable?: boolean;
   isCritical?: boolean;
   /** A link starts at the end of the bar, so names next to it keep clear. */
   hasOutgoingLink?: boolean;
@@ -454,6 +612,10 @@ export interface TaskItemProps {
   crowded?: { start: boolean; end: boolean };
   /** Text for screen readers. Default: the task name */
   ariaLabel?: string;
+  /** The task ends after its deadline. */
+  isLate?: boolean;
+  texts?: GanttTextsInput;
+  onContextMenu?: (event: React.MouseEvent, task: Task) => void;
   /** Starts a drag. Covers mouse, touch and pen. */
   onPointerDown?: (
     event: React.PointerEvent,
@@ -494,6 +656,13 @@ export interface TooltipProps {
   /** Rows to show, in this order. */
   items?: readonly GanttTooltipItem[];
   heldBy?: Task[];
+  /** Why the change would not be saved. */
+  problem?: string | null;
+  texts?: GanttTextsInput;
+  dateFormats?: GanttDateFormats;
+  calendar?: WorkCalendar | null;
+  /** Free days until the task delays the project. */
+  slack?: number;
   getTaskName?: (taskId: string) => string;
   renderTooltip?: (props: TooltipRenderProps) => React.ReactNode;
 }

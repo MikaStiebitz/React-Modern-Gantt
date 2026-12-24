@@ -73,24 +73,35 @@ export function withTaskSpan(
   return { ...task, startDate: start, endDate };
 }
 
+const OPTIONAL_DATES = ["minDate", "maxDate", "deadline"] as const;
+
 export function normalizeTask(input: TaskInput): Task | null {
   const startDate = toDate(input.startDate);
   const endDate = toDate(input.endDate ?? input.startDate);
   if (!startDate || !endDate) return null;
   // `toDate` copies, so compare by type: tasks that already have dates keep
   // their identity.
-  const { baseline, ...rest } = input;
+  const isDate = (value: unknown) =>
+    value == null || (value instanceof Date && !Number.isNaN(value.getTime()));
   if (
     input.startDate instanceof Date &&
     input.endDate instanceof Date &&
-    !baseline
+    isDate(input.baseline?.startDate) &&
+    isDate(input.baseline?.endDate) &&
+    OPTIONAL_DATES.every((field) => isDate(input[field]))
   ) {
     return input as Task;
   }
+  const { baseline, minDate, maxDate, deadline, ...rest } = input;
   const task: Task = { ...rest, startDate, endDate };
   const from = toDate(baseline?.startDate);
   const to = toDate(baseline?.endDate);
   if (from && to) task.baseline = { startDate: from, endDate: to };
+  const optional = { minDate, maxDate, deadline };
+  OPTIONAL_DATES.forEach((field) => {
+    const date = toDate(optional[field]);
+    if (date) task[field] = date;
+  });
   return task;
 }
 

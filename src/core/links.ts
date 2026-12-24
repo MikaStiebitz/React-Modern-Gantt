@@ -90,6 +90,16 @@ export function withoutDependency(task: Task, from: string): Task {
 
 type Point = [x: number, y: number];
 
+/** How the corners of a line look. */
+export type LinkShape = "rounded" | "square" | "curved";
+
+/** Radius of a corner. It never takes more than half of a line's section. */
+const CORNERS: Record<LinkShape, number> = {
+  rounded: 6,
+  square: 0,
+  curved: Infinity,
+};
+
 export interface LinkPath extends ResolvedLink {
   id: string;
   d: string;
@@ -111,7 +121,11 @@ function roundedPath(points: Point[], radius: number): string {
     const before = Math.hypot(x - px, y - py);
     const after = Math.hypot(next[0] - x, next[1] - y);
     const r = Math.min(radius, before / 2, after / 2);
-    if (r < 0.01) continue;
+    if (r < 0.01) {
+      // Points without a distance would only add a kink.
+      if (before > 0.01 && after > 0.01) d += `L${x},${y}`;
+      continue;
+    }
     const inX = x - ((x - px) / before) * r;
     const inY = y - ((y - py) / before) * r;
     const outX = x + ((next[0] - x) / after) * r;
@@ -206,6 +220,7 @@ export function computeLinkPaths(
   links: readonly ResolvedLink[],
   layouts: readonly GroupLayout[],
   rowHeight: number,
+  shape: LinkShape = "rounded",
 ): LinkPath[] {
   const boxes = new Map<
     string,
@@ -249,7 +264,7 @@ export function computeLinkPaths(
     paths.push({
       ...link,
       id: `${link.from}>${link.to}`,
-      d: roundedPath(points, 6),
+      d: roundedPath(points, CORNERS[shape]),
       middle: { x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2 },
     });
   }

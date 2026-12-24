@@ -10,7 +10,7 @@ Your content fills the bar. Use `widthPx` to leave things out when there is not 
 
 ## Tooltip
 
-`tooltip` chooses the rows and their order. Add your own ones next to `"group"`, `"start"`, `"end"`, `"duration"`, `"progress"` and `"predecessors"`. A row whose `render` returns `null` is left out, and `tooltip={false}` turns the tooltip off.
+`tooltip` chooses the rows and their order. Add your own ones next to `"group"`, `"start"`, `"end"`, `"duration"`, `"progress"`, `"predecessors"`, `"slack"` and `"deadline"`. A row whose `render` returns `null` is left out, and `tooltip={false}` turns the tooltip off.
 
 ```example custom-tooltip
 
@@ -25,6 +25,7 @@ For a completely different look, use `renderTooltip`. The chart still places it 
 | `rows`                     | The built-in rows, to put them into your own frame            |
 | `dragType`                 | `"move"`, `"resize-left"`, `"resize-right"` or `null`         |
 | `heldBy`                   | Tasks that keep this one from moving further (`autoSchedule`) |
+| `problem`                  | Why the change would not be saved, or `null`                  |
 
 ## What can be replaced
 
@@ -34,6 +35,7 @@ For a completely different look, use `renderTooltip`. The chart still places it 
 | `renderTooltip`          | The tooltip              |
 | `renderHeader`           | The whole toolbar        |
 | `renderViewModeSelector` | The switch between views |
+| `renderGroup`            | The name of a group      |
 | `renderTaskList`         | The list with the groups |
 | `renderTimelineHeader`   | The dates                |
 

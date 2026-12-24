@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.1.0
+
+Everything new is switched off until you set it. Charts from 1.0 look and behave as before, apart from the additional keys below.
+
+### Added
+
+- Working days: `calendar` with working days, holidays and extra days. It applies to dragging, keyboard, scheduling, lag, durations and the critical path.
+- Limits: `minDate` and `maxDate` for the chart or for single tasks, and `deadline` with a flag that turns red.
+- Rules: `canEditTask` for every task and action, and `validateChange` with a reason that appears while dragging.
+- Languages: `texts` for every word in the chart and for screen readers. German, English, Spanish and French are in `react-modern-gantt/locales`.
+- `dateFormats` for the header, tooltip and columns.
+- Selection: `selectionMode`, `selectedTaskIds`, `defaultSelectedTaskIds`, `onSelectionChange`, and `onTaskContextMenu`.
+- `allowRename`, `progressStep`, and `shortcuts` for your own keys.
+- `filterTask`, `sortTasks`, `hideEmptyGroups`, `renderGroup`, `allowListResize`.
+- `linkShape`, `getLinkColor`, and `"slack"` and `"deadline"` as columns and tooltip rows.
+- `arrange()` on the ref, and the operation `arrange_tasks` for agents.
+- `useGanttState` takes `historyLimit`, `autoSchedule` and `calendar`.
+- `tuning` for zoom limits, bar width, scroll speed and similar numbers.
+- `/core` exports `createWorkCalendar`, `schedulePlan`, `getSlack` and more.
+
+### Improved
+
+- The keyboard now does everything the pointer can do: change the start (Alt, Shift and arrows), progress (plus and minus), group (Alt and arrow up or down), and create a task (N).
+- Scheduling handles every task once, in the order of the links. Plans with thousands of links are much faster.
+- Changing the progress no longer moves other tasks.
+- Escape reports the tasks it deselects to `onTaskSelect`.
+
 ## 1.0.0
 
 The core was rewritten. Every position now comes from a single time scale instead of separate pixel calculations.

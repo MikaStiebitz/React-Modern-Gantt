@@ -92,6 +92,7 @@ describe("operations", () => {
     expect(ganttTools.map(({ name }) => name).sort()).toEqual([
       "add_group",
       "add_task",
+      "arrange_tasks",
       "link_tasks",
       "move_task",
       "remove_group",
@@ -100,6 +101,74 @@ describe("operations", () => {
       "update_group",
       "update_task",
     ]);
+  });
+});
+
+describe("calendar and limits", () => {
+  const plan = () => [
+    {
+      id: "g",
+      name: "G",
+      tasks: [
+        // Monday to Friday
+        { id: "a", name: "A", startDate: "2026-10-05", endDate: "2026-10-09" },
+        {
+          id: "b",
+          name: "B",
+          startDate: "2026-10-26",
+          endDate: "2026-10-27",
+          dependencies: ["a"],
+          maxDate: "2026-10-30",
+          deadline: "2026-10-26",
+        },
+      ],
+    },
+  ];
+  const task = (
+    tasks: ReturnType<typeof applyGanttOperations>["tasks"],
+    i: number,
+  ) => serializeGantt(tasks).groups[0].tasks[i];
+
+  test("operations count in working days", () => {
+    const { tasks } = applyGanttOperations(
+      plan(),
+      [
+        { type: "move_task", taskId: "a", days: 1 },
+        { type: "arrange_tasks", mode: "earliest" },
+      ],
+      { calendar: { holidays: ["2026-10-13"] } },
+    );
+    expect(task(tasks, 0)).toMatchObject({
+      startDate: "2026-10-06",
+      endDate: "2026-10-12",
+    });
+    expect(task(tasks, 1)).toMatchObject({
+      startDate: "2026-10-14",
+      endDate: "2026-10-15",
+      maxDate: "2026-10-30",
+    });
+  });
+
+  test("limits hold, also for tasks that are pushed", () => {
+    const { tasks, results } = applyGanttOperations(
+      plan(),
+      [
+        { type: "move_task", taskId: "b", days: 4 },
+        { type: "move_task", taskId: "a", days: 21 },
+        { type: "move_task", taskId: "b", days: 3 },
+      ],
+      { autoSchedule: true },
+    );
+    expect(results.map(({ ok }) => ok)).toEqual([false, false, true]);
+    expect(results[1].error).toContain('"b"');
+    expect(task(tasks, 0).startDate).toBe("2026-10-05");
+  });
+
+  test("the description names limits and missed deadlines", () => {
+    const text = describeGantt(plan(), { calendar: {} });
+    expect(text).toContain("5 working days");
+    expect(text).toContain("has to end by 2026-10-30");
+    expect(text).toContain("deadline 2026-10-26 (missed)");
   });
 });
 

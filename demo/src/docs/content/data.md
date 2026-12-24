@@ -36,6 +36,8 @@ const tasks = [
 | `dependencies`         | `string[]`               | Tasks that come first, see [Dependencies](/docs/dependencies)      |
 | `milestone`            | `boolean`                | Drawn as a diamond at `startDate`                                  |
 | `locked`               | `boolean`                | Cannot be moved, resized or pushed                                 |
+| `minDate`, `maxDate`   | date                     | Limits for moving and resizing                                     |
+| `deadline`             | date                     | Marked with a flag, red once it is missed                          |
 | `baseline`             | `{ startDate, endDate }` | The original plan, visible with `showBaselines`                    |
 
 You can add fields of your own. They stay on the task and are passed to every callback and render function.

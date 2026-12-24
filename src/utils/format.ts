@@ -1,7 +1,18 @@
-import { addDays, format, getDaysInMonth, type Locale } from "date-fns";
+import {
+  addDays,
+  format,
+  getDaysInMonth,
+  getISOWeek,
+  type Locale,
+} from "date-fns";
+import type { WorkCalendar } from "../core/calendar";
 import { DAY_MS, isMidnight, wallTime } from "../core/dates";
+import { isLate } from "../core/limits";
 import { getTaskSpan, type EndDateMode } from "../core/normalize";
 import type { TimeUnit } from "../core/timeScale";
+import { englishTexts } from "../locales/en";
+import type { GanttTexts, GanttTextsInput } from "../locales/types";
+import type { DateFormat, GanttDateFormats } from "../types/components";
 import type { Task } from "../types/core";
 import { ViewMode } from "../types/enums";
 
@@ -10,23 +21,65 @@ export function resolveLocale(locale?: string | Locale): Locale | undefined {
   return typeof locale === "object" ? locale : undefined;
 }
 
+/** Fills up missing texts with the English ones. */
+export function resolveTexts(texts?: GanttTextsInput): GanttTexts {
+  if (!texts) return englishTexts;
+  return {
+    ...englishTexts,
+    ...texts,
+    viewModes: { ...englishTexts.viewModes, ...texts.viewModes },
+    linkHints: { ...englishTexts.linkHints, ...texts.linkHints },
+  };
+}
+
+export interface FormatOptions {
+  endDateMode?: EndDateMode;
+  viewMode?: ViewMode;
+  locale?: Locale;
+  texts?: GanttTexts;
+  dateFormats?: GanttDateFormats;
+  /** Lengths are given in working days. */
+  calendar?: WorkCalendar | null;
+}
+
+type Pattern = Exclude<keyof GanttDateFormats, "columns" | "bands">;
+
+const PATTERNS: Record<Pattern, string> = {
+  date: "EEE d MMM yyyy",
+  shortDate: "d MMM",
+  time: "HH:mm",
+  timeWithSeconds: "HH:mm:ss",
+};
+
+const apply = (pattern: DateFormat, date: Date, locale?: Locale) =>
+  typeof pattern === "function"
+    ? pattern(date)
+    : format(date, pattern, { locale });
+
+/** Formats a date with one of the patterns people can change. */
+const formatAs = (name: Pattern, date: Date, options: FormatOptions) =>
+  apply(options.dateFormats?.[name] ?? PATTERNS[name], date, options.locale);
+
 export function formatUnit(
   date: Date,
   viewMode: ViewMode,
-  locale?: Locale,
+  options: FormatOptions = {},
 ): string {
+  const { locale, texts = englishTexts } = options;
+  const own = options.dateFormats?.columns?.[viewMode as `${ViewMode}`];
+  if (own) return apply(own, date, locale);
   switch (viewMode) {
     case ViewMode.SECOND:
-      return format(date, "HH:mm:ss", { locale });
+      return formatAs("timeWithSeconds", date, options);
     case ViewMode.MINUTE:
     case ViewMode.HOUR:
-      return format(date, "HH:mm", { locale });
+      return formatAs("time", date, options);
     case ViewMode.DAY:
       return format(date, "d", { locale });
     case ViewMode.WEEK:
-      return `W${format(date, "I", { locale })}`;
+      return texts.week(getISOWeek(date));
     case ViewMode.QUARTER:
-      return `Q${Math.floor(date.getMonth() / 3) + 1}`;
+      return texts.quarter(Math.floor(date.getMonth() / 3) + 1);
     case ViewMode.YEAR:
       return format(date, "yyyy", { locale });
     default:
@@ -38,15 +91,20 @@ export function formatUnit(
 export function formatBand(
   date: Date,
   viewMode: ViewMode,
-  locale?: Locale,
+  options: FormatOptions = {},
   width = Infinity,
 ): string {
+  const { locale } = options;
+  const own = options.dateFormats?.bands?.[viewMode as `${ViewMode}`];
+  if (own) return apply(own, date, locale);
   switch (viewMode) {
     case ViewMode.SECOND:
-    case ViewMode.MINUTE:
-      return format(date, width < 130 ? "HH:mm" : "EEE d MMM, HH:mm", {
-        locale,
-      });
+    case ViewMode.MINUTE: {
+      const time = formatAs("time", date, options);
+      return width < 130
+        ? time
+        : `${format(date, "EEE d MMM", { locale })}, ${time}`;
+    }
     case ViewMode.HOUR:
       return format(date, width < 130 ? "EEE d" : "EEEE d MMM", { locale });
     case ViewMode.DAY:
@@ -140,8 +198,10 @@ export function createLabelFilter(
   unitWidth: number,
   /** Seconds per column, for the views below a day. */
   columnSeconds: number,
+  /** For own formats, whose length is not known in advance. */
+  labelWidth = LABEL_WIDTH[viewMode],
 ): (date: Date) => boolean {
-  const columns = LABEL_WIDTH[viewMode] / unitWidth;
+  const columns = labelWidth / unitWidth;
   if (columns <= 1) return () => true;
 
   if (isTimeView(viewMode)) {
@@ -177,12 +237,6 @@ export function createLabelFilter(
   };
 }
 
-export interface FormatOptions {
-  endDateMode?: EndDateMode;
-  viewMode?: ViewMode;
-  locale?: Locale;
-}
-
 /** Some apps store 23:59 as the end of a day. */
 const closesDay = (date: Date) =>
   date.getHours() === 23 && date.getMinutes() === 59;
@@ -209,25 +263,39 @@ const hasSeconds = (...dates: Date[]) =>
  */
 export function formatTaskSpan(
   task: Task,
-  { endDateMode, viewMode, locale }: FormatOptions = {},
+  options: FormatOptions = {},
 ): { start: string; end: string } {
+  const { endDateMode, viewMode } = options;
   const days = isTimeView(viewMode) ? null : getWholeDays(task, endDateMode);
   const span = getTaskSpan(task, endDateMode);
   const [from, to] = days ? [days.first, days.last] : [span.start, span.end];
   const time =
-    viewMode === ViewMode.SECOND || hasSeconds(from, to) ? "HH:mm:ss" : "HH:mm";
-  const pattern = days ? "EEE d MMM yyyy" : `EEE d MMM yyyy, ${time}`;
-  return {
-    start: format(from, pattern, { locale }),
-    end: format(to, pattern, { locale }),
-  };
+    viewMode === ViewMode.SECOND || hasSeconds(from, to)
+      ? "timeWithSeconds"
+      : "time";
+  const write = (date: Date) =>
+    days
+      ? formatAs("date", date, options)
+      : `${formatAs("date", date, options)}, ${formatAs(time, date, options)}`;
+  return { start: write(from), end: write(to) };
+}
+
+/** A single date, with its time when it has one. */
+export function formatTaskDate(
+  date: Date,
+  options: FormatOptions = {},
+  isShort = false,
+): string {
+  const day = formatAs(isShort ? "shortDate" : "date", date, options);
+  return isMidnight(date) ? day : `${day}, ${formatAs("time", date, options)}`;
 }
 
 /** Start and end for narrow columns: the time when both are on one day. */
 export function formatTaskCells(
   task: Task,
-  { endDateMode, locale }: FormatOptions = {},
+  options: FormatOptions = {},
 ): { start: string; end: string } {
+  const { endDateMode } = options;
   const days = getWholeDays(task, endDateMode);
   const span = getTaskSpan(task, endDateMode);
   const [from, to] = days ? [days.first, days.last] : [span.start, span.end];
@@ -236,19 +304,31 @@ export function formatTaskCells(
     wallTime(to) <= wallTime(addDays(from, 1)) &&
     (from.getDate() === to.getDate() || isMidnight(to));
   const pattern = !isOneDay
-    ? "d MMM"
+    ? "shortDate"
     : hasSeconds(from, to)
-      ? "HH:mm:ss"
-      : "HH:mm";
+      ? "timeWithSeconds"
+      : "time";
   return {
-    start: format(from, pattern, { locale }),
-    end: format(to, pattern, { locale }),
+    start: formatAs(pattern, from, options),
+    end: formatAs(pattern, to, options),
   };
 }
 
-/** The exact length of a task, such as "3 days" or "2 h 30 min". */
-export function formatTaskDuration(task: Task, mode?: EndDateMode): string {
-  const { start, end } = getTaskSpan(task, mode);
+/**
+ * The exact length of a task, such as "3 days" or "2 h 30 min". With a
+ * calendar, whole days are counted as working days.
+ */
+export function formatTaskDuration(
+  task: Task,
+  options: FormatOptions = {},
+  isShort = false,
+): string {
+  const { endDateMode, calendar, texts = englishTexts } = options;
+  const { start, end } = getTaskSpan(task, endDateMode);
+  if (calendar && getWholeDays(task, endDateMode)) {
+    const work = Math.round(calendar.workBetween(start, end) / DAY_MS);
+    if (work > 0) return isShort ? texts.days(work) : texts.workingDays(work);
+  }
   // Days on the calendar first, then what is left on the clock.
   let days = Math.floor((wallTime(end) - wallTime(start)) / DAY_MS);
   if (!isMidnight(end) && isMidnight(start) && closesDay(end)) days += 1;
@@ -259,19 +339,22 @@ export function formatTaskDuration(task: Task, mode?: EndDateMode): string {
   }
   const seconds = Math.max(0, Math.round(rest / 1000));
   const parts = [
-    days > 0 && `${days} ${days === 1 ? "day" : "days"}`,
-    seconds >= 3600 && `${Math.floor(seconds / 3600)} h`,
-    seconds % 3600 >= 60 && `${Math.floor((seconds % 3600) / 60)} min`,
-    seconds % 60 > 0 && `${seconds % 60} s`,
+    days > 0 && texts.days(days),
+    seconds >= 3600 && texts.hours(Math.floor(seconds / 3600)),
+    seconds % 3600 >= 60 && texts.minutes(Math.floor((seconds % 3600) / 60)),
+    seconds % 60 > 0 && texts.seconds(seconds % 60),
   ].filter(Boolean);
-  return parts.join(" ") || "0 min";
+  return parts.join(" ") || texts.minutes(0);
 }
 
 /** One sentence that describes a task to screen readers. */
 export function describeTask(task: Task, options: FormatOptions = {}): string {
-  const { start, end } = formatTaskSpan(task, options);
-  const when = task.milestone || start === end ? start : `${start} to ${end}`;
-  const progress =
-    typeof task.percent === "number" ? `, ${task.percent}% complete` : "";
-  return `${task.milestone ? "Milestone: " : ""}${task.name}, ${when}${progress}`;
+  const { texts = englishTexts, endDateMode } = options;
+  return texts.describeTask({
+    name: task.name || texts.unnamedTask,
+    ...formatTaskSpan(task, options),
+    percent: typeof task.percent === "number" ? task.percent : undefined,
+    isMilestone: Boolean(task.milestone),
+    isLate: isLate(task, getTaskSpan(task, endDateMode), endDateMode),
+  });
 }

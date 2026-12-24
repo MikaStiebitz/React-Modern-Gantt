@@ -193,6 +193,11 @@ export interface GanttChartRef {
    */
   scrollToDate: (date: DateInput) => void;
   /**
+   * Arrange all linked tasks at once: `"fix"` (default) moves only those that
+   * break a link, `"earliest"` also pulls the others forward
+   */
+  arrange: (mode?: "fix" | "earliest") => void;
+  /**
    * Scroll to a task, both horizontally and vertically
    */
   scrollToTask: (taskId: string) => void;

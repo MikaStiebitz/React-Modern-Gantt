@@ -1,23 +1,62 @@
 import { addDays } from "date-fns";
 import type { DependencyLink, Task, TaskGroup } from "../types/core";
-import { DAY_MS, isMidnight, wallTime } from "./dates";
+import { STANDARD_CALENDAR, type WorkCalendar } from "./calendar";
+import { DAY_MS } from "./dates";
 import { resolveLinks } from "./links";
-import { getTaskSpan, withTaskSpan, type EndDateMode } from "./normalize";
+import { getTaskSpan, type EndDateMode, type TaskSpan } from "./normalize";
+import { moveToLimit } from "./work";
 
 type Links = readonly DependencyLink[];
 
-/** Moves both ends of a task, keeping its length. */
-function shiftTask(task: Task, from: Date, to: Date, mode?: EndDateMode): Task {
-  const { start, end } = getTaskSpan(task, mode);
-  // A task made of whole days stays one.
-  if (isMidnight(start) && isMidnight(end)) {
-    const days = Math.ceil((wallTime(to) - wallTime(from)) / DAY_MS);
-    const span = { start: addDays(start, days), end: addDays(end, days) };
-    return withTaskSpan(task, span, mode);
+export interface PlanOptions {
+  /** Default: the dependencies of the tasks */
+  links?: Links;
+  endDateMode?: EndDateMode;
+  /** Skips free days and counts lag in working days. */
+  calendar?: WorkCalendar | null;
+}
+
+type Placed = { groupId: string; task: Task };
+
+/** Links by the task they start from, or by the one they lead to. */
+function indexLinks(links: Links, by: "from" | "to") {
+  const index = new Map<string, DependencyLink[]>();
+  links.forEach((link) => {
+    const list = index.get(link[by]);
+    if (list) list.push(link);
+    else index.set(link[by], [link]);
+  });
+  return index;
+}
+
+function indexTasks(groups: readonly TaskGroup[]): Map<string, Placed> {
+  const tasks = new Map<string, Placed>();
+  groups.forEach((group) =>
+    group.tasks.forEach((task) =>
+      tasks.set(task.id, { groupId: group.id, task }),
+    ),
+  );
+  return tasks;
+}
+
+/** Linked tasks, each one after everything it depends on. Null with a cycle. */
+function sortByLinks(links: Links): string[] | null {
+  const outgoing = indexLinks(links, "from");
+  const open = new Map<string, number>();
+  links.forEach(({ from, to }) => {
+    if (!open.has(from)) open.set(from, 0);
+    open.set(to, (open.get(to) ?? 0) + 1);
+  });
+  const order = [...open.keys()].filter((id) => open.get(id) === 0);
+  // The list grows while it is being read.
+  for (const id of order) {
+    outgoing.get(id)?.forEach(({ to }) => {
+      const left = open.get(to)! - 1;
+      open.set(to, left);
+      if (left === 0) order.push(to);
+    });
   }
-  const ms = to.getTime() - from.getTime();
-  const shift = (date: Date) => new Date(date.getTime() + ms);
-  return withTaskSpan(task, { start: shift(start), end: shift(end) }, mode);
+  return order.length === open.size ? order : null;
 }
 
 /** Finds a dependency cycle and returns its task ids, or null. */
@@ -25,11 +64,7 @@ export function findDependencyCycle(
   groups: readonly TaskGroup[],
   links: Links = resolveLinks(groups),
 ): string[] | null {
-  const next = new Map<string, string[]>();
-  links.forEach(({ from, to }) => {
-    next.set(from, [...(next.get(from) ?? []), to]);
-  });
-
+  const next = indexLinks(links, "from");
   const done = new Set<string>();
   // Iterative walk: long chains must not overflow the call stack.
   for (const root of next.keys()) {
@@ -39,7 +74,7 @@ export function findDependencyCycle(
     const cursor = [0];
     while (path.length > 0) {
       const id = path[path.length - 1];
-      const child = next.get(id)?.[cursor[cursor.length - 1]++];
+      const child = next.get(id)?.[cursor[cursor.length - 1]++]?.to;
       if (child === undefined) {
         done.add(id);
         onPath.delete(id);
@@ -57,95 +92,151 @@ export function findDependencyCycle(
   return null;
 }
 
-type Placed = { groupId: string; task: Task };
-
-function indexTasks(groups: readonly TaskGroup[]): Map<string, Placed> {
-  const tasks = new Map<string, Placed>();
-  groups.forEach((group) =>
-    group.tasks.forEach((task) =>
-      tasks.set(task.id, { groupId: group.id, task }),
-    ),
-  );
-  return tasks;
-}
-
 /** The instant a link allows, and which end of the target it applies to. */
 function getLimit(
-  link: DependencyLink,
-  source: Task,
-  mode?: EndDateMode,
-): { limit: Date; end: "start" | "end" } {
-  const { type = "FS", lag = 0 } = link;
-  const span = getTaskSpan(source, mode);
-  const anchor = type[0] === "F" ? span.end : span.start;
+  { type = "FS", lag = 0 }: DependencyLink,
+  source: TaskSpan,
+  calendar?: WorkCalendar | null,
+): { limit: Date; edge: "start" | "end" } {
+  const anchor = type[0] === "F" ? source.end : source.start;
   return {
-    limit: Number.isInteger(lag)
-      ? addDays(anchor, lag)
-      : new Date(anchor.getTime() + lag * DAY_MS),
-    end: type[1] === "S" ? "start" : "end",
+    limit: calendar
+      ? calendar.addWork(anchor, Math.round(lag * DAY_MS))
+      : Number.isInteger(lag)
+        ? addDays(anchor, lag)
+        : new Date(anchor.getTime() + lag * DAY_MS),
+    edge: type[1] === "S" ? "start" : "end",
   };
 }
 
 /**
- * Moves every task that breaks a link later, starting from one changed task.
- * The changed task itself respects its predecessors, too. Tasks keep their
- * length and are never moved earlier. Returns the tasks that moved. With a
- * dependency cycle there is no solution, so nothing moves.
+ * Moves every task that breaks a link later, starting from one or several
+ * changed tasks. The changed tasks respect their predecessors, too. Tasks keep
+ * their length and are never moved earlier. Returns the tasks that moved. With
+ * a dependency cycle there is no solution, so nothing moves.
  */
 export function pushDependents(
   groups: readonly TaskGroup[],
-  changedTaskId: string,
-  options: { links?: Links; endDateMode?: EndDateMode } = {},
+  changedTaskId: string | Iterable<string>,
+  options: PlanOptions = {},
 ): Placed[] {
-  const links = options.links ?? resolveLinks(groups);
-  if (findDependencyCycle(groups, links)) return [];
+  const { links = resolveLinks(groups), endDateMode, calendar } = options;
+  const order = sortByLinks(links);
+  if (!order) return [];
 
   const tasks = indexTasks(groups);
-  const outgoing = new Map<string, DependencyLink[]>();
-  links.forEach((link) => {
-    outgoing.set(link.from, [...(outgoing.get(link.from) ?? []), link]);
-  });
+  const incoming = indexLinks(links, "to");
+  const changed = new Set(
+    typeof changedTaskId === "string" ? [changedTaskId] : changedTaskId,
+  );
+  const moved = new Map<string, Placed>();
 
-  const moved = new Set<string>();
-  /** Moves the target of a link if needed. */
-  const enforce = (link: DependencyLink): boolean => {
-    const source = tasks.get(link.from);
-    const target = tasks.get(link.to);
-    if (!source || !target || target.task.locked) return false;
-    const { limit, end } = getLimit(link, source.task, options.endDateMode);
-    const current = getTaskSpan(target.task, options.endDateMode)[end];
-    if (current >= limit) return false;
-    tasks.set(link.to, {
-      ...target,
-      task: shiftTask(target.task, current, limit, options.endDateMode),
+  // Every task comes after its predecessors, so one pass settles all of them.
+  for (const id of order) {
+    const placed = tasks.get(id);
+    if (!placed || placed.task.locked) continue;
+    let { task } = placed;
+    incoming.get(id)?.forEach((link) => {
+      const source = tasks.get(link.from);
+      const matters =
+        changed.has(id) || changed.has(link.from) || moved.has(link.from);
+      if (!source || !matters) return;
+      const { limit, edge } = getLimit(
+        link,
+        getTaskSpan(source.task, endDateMode),
+        calendar,
+      );
+      if (getTaskSpan(task, endDateMode)[edge] < limit) {
+        task = moveToLimit(task, edge, limit, calendar, endDateMode);
+      }
     });
-    moved.add(link.to);
-    return true;
-  };
-
-  links.filter(({ to }) => to === changedTaskId).forEach(enforce);
-  const queue = [changedTaskId];
-  while (queue.length > 0) {
-    for (const link of outgoing.get(queue.shift()!) ?? []) {
-      if (enforce(link)) queue.push(link.to);
+    if (task !== placed.task) {
+      const next = { ...placed, task };
+      tasks.set(id, next);
+      moved.set(id, next);
     }
   }
-  return [...moved].map((id) => tasks.get(id)!);
+  return [...moved.values()];
+}
+
+/**
+ * Arranges a whole plan at once.
+ *
+ * - `"fix"` moves only tasks that break a link (default)
+ * - `"earliest"` also moves linked tasks forward, so that no time is lost
+ *
+ * Locked tasks and tasks without predecessors stay where they are. Groups
+ * without a change keep their identity.
+ */
+export function schedulePlan(
+  groups: readonly TaskGroup[],
+  options: PlanOptions & { mode?: "fix" | "earliest" } = {},
+): TaskGroup[] {
+  const { links = resolveLinks(groups), mode = "fix" } = options;
+  const { endDateMode, calendar } = options;
+  const order = sortByLinks(links);
+  if (!order) return [...groups];
+
+  const tasks = indexTasks(groups);
+  const incoming = indexLinks(links, "to");
+  const moved = new Map<string, Task>();
+  for (const id of order) {
+    const placed = tasks.get(id);
+    const rules = (incoming.get(id) ?? []).filter(({ from }) =>
+      tasks.has(from),
+    );
+    if (!placed || placed.task.locked || rules.length === 0) continue;
+    const span = () => getTaskSpan(task, endDateMode);
+    let { task } = placed;
+    const limits = rules.map((link) =>
+      getLimit(
+        link,
+        getTaskSpan(tasks.get(link.from)!.task, endDateMode),
+        calendar,
+      ),
+    );
+    if (mode === "earliest") {
+      const [first] = limits;
+      task = moveToLimit(task, first.edge, first.limit, calendar, endDateMode);
+      const { minDate } = task;
+      if (minDate && span().start < minDate) {
+        task = moveToLimit(task, "start", minDate, calendar, endDateMode);
+      }
+    }
+    limits.forEach(({ limit, edge }) => {
+      if (span()[edge] < limit) {
+        task = moveToLimit(task, edge, limit, calendar, endDateMode);
+      }
+    });
+    const before = getTaskSpan(placed.task, endDateMode);
+    if (
+      before.start.getTime() === span().start.getTime() &&
+      before.end.getTime() === span().end.getTime()
+    ) {
+      continue;
+    }
+    tasks.set(id, { ...placed, task });
+    moved.set(id, task);
+  }
+  return groups.map((group) =>
+    group.tasks.some(({ id }) => moved.has(id))
+      ? {
+          ...group,
+          tasks: group.tasks.map((task) => moved.get(task.id) ?? task),
+        }
+      : group,
+  );
 }
 
 /** Ids of all tasks that directly or indirectly follow a task. */
 export function getSuccessors(taskId: string, links: Links): string[] {
-  const found = new Set<string>();
-  const queue = [taskId];
-  while (queue.length > 0) {
-    const id = queue.shift()!;
-    links.forEach(({ from, to }) => {
-      if (from === id && to !== taskId && !found.has(to)) {
-        found.add(to);
-        queue.push(to);
-      }
-    });
+  const outgoing = indexLinks(links, "from");
+  const found = new Set([taskId]);
+  // A set can grow while it is being read.
+  for (const id of found) {
+    outgoing.get(id)?.forEach(({ to }) => found.add(to));
   }
+  found.delete(taskId);
   return [...found];
 }
 
@@ -159,14 +250,46 @@ export function createsCycle(
   );
 }
 
-/** Milliseconds of Saturdays and Sundays between two wall times. */
-function weekendTime(from: number, to: number): number {
-  let total = 0;
-  for (let day = Math.floor(from / DAY_MS) * DAY_MS; day < to; day += DAY_MS) {
-    if (new Date(day).getUTCDay() % 6 !== 0) continue;
-    total += Math.min(to, day + DAY_MS) - Math.max(from, day);
+/**
+ * How many days every linked task can move before the project ends later. Free
+ * days do not count, because nobody works on them. Empty without links.
+ */
+export function getSlack(
+  groups: readonly TaskGroup[],
+  options: PlanOptions = {},
+): Map<string, number> {
+  const slack = new Map<string, number>();
+  const tasks = indexTasks(groups);
+  const links = (options.links ?? resolveLinks(groups)).filter(
+    ({ from, to }) => tasks.has(from) && tasks.has(to),
+  );
+  const order = sortByLinks(links);
+  if (!order) return slack;
+
+  const calendar = options.calendar ?? STANDARD_CALENDAR;
+  const outgoing = indexLinks(links, "from");
+  const spans = new Map(
+    order.map((id) => [
+      id,
+      getTaskSpan(tasks.get(id)!.task, options.endDateMode),
+    ]),
+  );
+  let projectEnd = new Date(-8.64e15);
+  spans.forEach(({ end }) => {
+    if (end > projectEnd) projectEnd = end;
+  });
+
+  for (const id of order.reverse()) {
+    const own = spans.get(id)!;
+    let least = calendar.workBetween(own.end, projectEnd);
+    outgoing.get(id)?.forEach((link) => {
+      const { limit, edge } = getLimit(link, own, options.calendar);
+      const gap = calendar.workBetween(limit, spans.get(link.to)![edge]);
+      least = Math.min(least, Math.max(0, gap) + slack.get(link.to)! * DAY_MS);
+    });
+    slack.set(id, least / DAY_MS);
   }
-  return total;
+  return slack;
 }
 
 /**
@@ -176,60 +299,11 @@ function weekendTime(from: number, to: number): number {
  */
 export function getCriticalPath(
   groups: readonly TaskGroup[],
-  options: { links?: Links; endDateMode?: EndDateMode } = {},
+  options: PlanOptions = {},
 ): string[] {
-  const links = options.links ?? resolveLinks(groups);
-  if (links.length === 0 || findDependencyCycle(groups, links)) return [];
-
-  const spans = new Map<string, { start: number; end: number }>();
-  groups.forEach((group) =>
-    group.tasks.forEach((task) => {
-      const { start, end } = getTaskSpan(task, options.endDateMode);
-      spans.set(task.id, { start: wallTime(start), end: wallTime(end) });
-    }),
-  );
-
-  const outgoing = new Map<string, DependencyLink[]>();
-  const incoming = new Map<string, number>();
-  const linked = new Set<string>();
-  links.forEach((link) => {
-    const { from, to } = link;
-    if (!spans.has(from) || !spans.has(to)) return;
-    linked.add(from).add(to);
-    outgoing.set(from, [...(outgoing.get(from) ?? []), link]);
-    incoming.set(to, (incoming.get(to) ?? 0) + 1);
-  });
-
-  const order = [...linked].filter((id) => !incoming.get(id));
-  for (let i = 0; i < order.length; i++) {
-    outgoing.get(order[i])?.forEach(({ to }) => {
-      const left = incoming.get(to)! - 1;
-      incoming.set(to, left);
-      if (left === 0) order.push(to);
-    });
-  }
-
-  // Slack: how far a task can move before the project ends later.
-  const projectEnd = order.reduce(
-    (latest, id) => Math.max(latest, spans.get(id)!.end),
-    -Infinity,
-  );
-  const slack = new Map<string, number>();
-  const critical = new Set<string>();
-  for (const id of order.reverse()) {
-    const own = spans.get(id)!;
-    let least = projectEnd - own.end;
-    outgoing.get(id)?.forEach(({ to, type = "FS", lag = 0 }) => {
-      const target = spans.get(to)!;
-      const from =
-        (type[0] === "F" ? own.end : own.start) + Math.round(lag * DAY_MS);
-      const until = type[1] === "S" ? target.start : target.end;
-      const gap = until - from - weekendTime(from, until);
-      least = Math.min(least, Math.max(0, gap) + slack.get(to)!);
-    });
-    slack.set(id, least);
-    // Less than a weekday of slack counts as none.
-    if (least < DAY_MS) critical.add(id);
-  }
-  return [...critical].reverse();
+  // Less than a working day of slack counts as none.
+  return [...getSlack(groups, options)]
+    .filter(([, days]) => days < 1)
+    .map(([id]) => id)
+    .reverse();
 }

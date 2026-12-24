@@ -6,7 +6,15 @@ import {
   type TaskBox,
 } from "../../core/layout";
 import type { DragPreview } from "../../hooks/useTaskDrag";
-import type { Task, TaskDragType, TaskGroup, TaskItemProps } from "../../types";
+import type { GanttTexts } from "../../locales/types";
+import type {
+  GroupRenderProps,
+  Task,
+  TaskDragType,
+  TaskEditAction,
+  TaskGroup,
+  TaskItemProps,
+} from "../../types";
 import { describeTask, type FormatOptions } from "../../utils/format";
 import GroupToggle from "./GroupToggle";
 import TaskItem from "./TaskItem";
@@ -23,14 +31,13 @@ export interface GanttRowProps {
   isDropTarget: boolean;
   rowHeight: number;
   hoveredTaskId: string | null;
-  selected: ReadonlySet<string>;
+  /** Null when tasks cannot be selected. */
+  selected: ReadonlySet<string> | null;
   critical: ReadonlySet<string> | null;
   editMode: boolean;
-  allowProgressEdit: boolean;
-  allowTaskResize: boolean;
-  allowTaskMove: boolean;
+  /** What people can do with a task. */
+  can: (task: Task, group: TaskGroup, action: TaskEditAction) => boolean;
   showProgress: boolean;
-  allowLinking: boolean;
   /** Ids of the tasks with a link at their end. */
   linked: ReadonlySet<string>;
   showBaselines: boolean;
@@ -43,6 +50,8 @@ export interface GanttRowProps {
   className?: string;
   itemClassName?: string;
   describeOptions: FormatOptions;
+  texts: GanttTexts;
+  renderGroup?: (props: GroupRenderProps) => React.ReactNode;
   getTaskColor?: TaskItemProps["getTaskColor"];
   renderTask?: TaskItemProps["renderTask"];
   onDragStart: (
@@ -55,6 +64,11 @@ export interface GanttRowProps {
   onHover: (event: React.SyntheticEvent | null, task: Task | null) => void;
   onClick: (event: React.MouseEvent, task: Task, group: TaskGroup) => void;
   onDoubleClick?: (event: React.MouseEvent, task: Task) => void;
+  onContextMenu?: (
+    event: React.MouseEvent,
+    task: Task,
+    group: TaskGroup,
+  ) => void;
   onKeyDown: (event: React.KeyboardEvent, task: Task, group: TaskGroup) => void;
 }
 
@@ -86,11 +100,8 @@ const GanttRow: React.FC<GanttRowProps> = ({
   selected,
   critical,
   editMode,
-  allowProgressEdit,
-  allowTaskResize,
-  allowTaskMove,
+  can,
   showProgress,
-  allowLinking,
   linked,
   showBaselines,
   labels,
@@ -101,6 +112,8 @@ const GanttRow: React.FC<GanttRowProps> = ({
   className = "",
   itemClassName,
   describeOptions,
+  texts,
+  renderGroup,
   getTaskColor,
   renderTask,
   onDragStart,
@@ -108,6 +121,7 @@ const GanttRow: React.FC<GanttRowProps> = ({
   onHover,
   onClick,
   onDoubleClick,
+  onContextMenu,
   onKeyDown,
 }) => {
   const { group, boxes, height, summary } = layout;
@@ -149,9 +163,12 @@ const GanttRow: React.FC<GanttRowProps> = ({
                 group={group}
                 isCollapsed={layout.collapsed}
                 onToggle={onToggleGroup}
+                texts={texts}
               />
             )}
-            {onGroupClick ? (
+            {renderGroup ? (
+              renderGroup({ group, isCollapsed: layout.collapsed })
+            ) : onGroupClick ? (
               <button
                 type="button"
                 className="rmg-lane-name"
@@ -162,7 +179,7 @@ const GanttRow: React.FC<GanttRowProps> = ({
             ) : (
               <span className="rmg-lane-name">{group.name}</span>
             )}
-            {group.description && (
+            {group.description && !renderGroup && (
               <span className="rmg-lane-description">{group.description}</span>
             )}
           </div>
@@ -177,7 +194,7 @@ const GanttRow: React.FC<GanttRowProps> = ({
             width: `${summary.width}px`,
             top: `${showName ? rowHeight - 10 : rowHeight / 2 - 4}px`,
           }}
-          title={`${group.name}: ${summary.percent}% complete`}
+          title={texts.groupProgress(group.name, summary.percent)}
         >
           <div
             className="rmg-summary-fill"
@@ -201,6 +218,22 @@ const GanttRow: React.FC<GanttRowProps> = ({
               />
             ),
         )}
+
+      {shown.map(
+        ({ task, deadline, top, height: barHeight }) =>
+          deadline && (
+            <div
+              key={task.id}
+              className="rmg-deadline"
+              data-late={deadline.isLate ? "true" : undefined}
+              style={{
+                left: `${deadline.x}px`,
+                top: `${top - 3}px`,
+                height: `${barHeight + 6}px`,
+              }}
+            />
+          ),
+      )}
 
       {target && preview && preview.type !== "progress" && (
         <div
@@ -230,6 +263,9 @@ const GanttRow: React.FC<GanttRowProps> = ({
         const isDragging = box.task.id === draggedId;
         const isBarMoving =
           isDragging && preview !== null && preview.type !== "progress";
+        const allows = (action: TaskEditAction) =>
+          editMode && can(box.task, group, action);
+        const allowLinking = allows("link");
         return (
           <TaskItem
             key={box.task.id}
@@ -240,12 +276,15 @@ const GanttRow: React.FC<GanttRowProps> = ({
             heightPx={box.height}
             isHovered={hoveredTaskId === box.task.id}
             isDragging={isDragging}
-            isSelected={selected.has(box.task.id)}
+            isSelected={selected?.has(box.task.id)}
+            isSelectable={selected !== null}
             isCritical={critical?.has(box.task.id)}
             editMode={editMode}
-            allowProgressEdit={allowProgressEdit}
-            allowTaskResize={allowTaskResize}
-            allowTaskMove={allowTaskMove}
+            allowProgressEdit={allows("progress")}
+            allowTaskResize={allows("resize")}
+            allowTaskMove={allows("move") || allows("regroup")}
+            isLate={box.deadline?.isLate}
+            texts={texts}
             showProgress={showProgress}
             allowLinking={allowLinking}
             crowded={allowLinking ? getCrowded(box, boxes) : undefined}
@@ -265,6 +304,10 @@ const GanttRow: React.FC<GanttRowProps> = ({
             onBlur={() => onHover(null, null)}
             onClick={(event, task) => onClick(event, task, group)}
             onDoubleClick={onDoubleClick}
+            onContextMenu={
+              onContextMenu &&
+              ((event, task) => onContextMenu(event, task, group))
+            }
             onKeyDown={(event, task) => onKeyDown(event, task, group)}
           />
         );

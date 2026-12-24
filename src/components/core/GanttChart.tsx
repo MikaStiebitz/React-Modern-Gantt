@@ -1,103 +1,87 @@
 import React, {
   forwardRef,
   useCallback,
-  useEffect,
-  useImperativeHandle,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { flushSync } from "react-dom";
-import { isWeekend } from "date-fns";
+import { createWorkCalendar } from "../../core/calendar";
 import { DAY_MS, toDate } from "../../core/dates";
-import { resolveNudge } from "../../core/drag";
 import {
   DEFAULT_ROW_HEIGHT,
   LABEL_HEIGHT,
-  layoutGroup,
+  MIN_BAR_WIDTH,
   type GanttLayout,
-  type GroupLayout,
 } from "../../core/layout";
-import {
-  resolveLinks,
-  routeLink,
-  withDependency,
-  withoutDependency,
-  type ResolvedLink,
-} from "../../core/links";
-import {
-  DEFAULT_UNIT_WIDTH,
-  getBaseRange,
-  getTaskRange,
-} from "../../core/range";
-import { getTaskSpan } from "../../core/normalize";
-import {
-  createsCycle,
-  getCriticalPath,
-  pushDependents,
-} from "../../core/schedule";
+import { getTaskLimits } from "../../core/limits";
+import { resolveLinks } from "../../core/links";
+import { getTaskSpan, toEndDate } from "../../core/normalize";
+import { DEFAULT_UNIT_WIDTH, getBaseRange } from "../../core/range";
+import { getCriticalPath, getSlack } from "../../core/schedule";
 import { EXACT, getStepMs, resolveSnap } from "../../core/snap";
-import { createTimeScale, type WeekStart } from "../../core/timeScale";
+import type { WeekStart } from "../../core/timeScale";
 import {
-  getListInsets,
   prefersReducedMotion,
   useInstanceId,
-  useIsomorphicLayoutEffect,
   useLatest,
   useNow,
+  useStable,
   useSystemDarkMode,
 } from "../../hooks/internal";
+import { useChartHandle, type ExportState } from "../../hooks/useChartHandle";
+import { useDragDetails } from "../../hooks/useDragDetails";
+import { getRulesFor, useEditing } from "../../hooks/useEditing";
+import { useRows } from "../../hooks/useRows";
+import { useSelection } from "../../hooks/useSelection";
 import {
   applyChange,
-  replaceTask,
+  findTask,
   useTaskData,
-  type ScheduleOptions,
+  type ChangeRules,
   type TaskChange,
 } from "../../hooks/useTaskData";
 import { useTaskDrag, type DragPreview } from "../../hooks/useTaskDrag";
+import { useTaskKeys } from "../../hooks/useTaskKeys";
 import { useTimeline } from "../../hooks/useTimeline";
-import { useVerticalWindow } from "../../hooks/useVerticalWindow";
-import { ExportService } from "../../services/ExportService";
-import { getPaperColor } from "../../services/exportImage";
+import { useTooltipPosition } from "../../hooks/useTooltipPosition";
+import { useZoom } from "../../hooks/useZoom";
 import { themeToCssVariables } from "../../themes";
 import {
   ViewMode,
-  type DependencyLink,
-  type DependencyType,
-  type ExportOptions,
   type GanttChartProps,
   type GanttChartRef,
   type GanttToolbarItem,
   type Task,
+  type TaskEditAction,
   type TaskGroup,
 } from "../../types";
-import { describeTask, hasBands, resolveLocale } from "../../utils/format";
+import { hasBands, resolveLocale, resolveTexts } from "../../utils/format";
+import { resolveShortcuts } from "../../utils/shortcuts";
 import GanttRow from "../task/GanttRow";
+import ListResizer from "../task/ListResizer";
+import RenameField from "../task/RenameField";
 import { resolveColumns } from "../task/columns";
 import TaskList from "../task/TaskList";
-import { DependencyLinks, MarkerLine, TimelineHeader } from "../timeline";
+import {
+  DependencyLinks,
+  FreeTime,
+  LinkPreview,
+  MarkerLine,
+  Markers,
+  TimelineHeader,
+} from "../timeline";
 import { Tooltip, ViewModeSelector } from "../ui";
 import { STANDARD_VIEW_MODES } from "../ui/ViewModeSelector";
 import Toolbar from "./Toolbar";
 
 const NO_TASKS: GanttChartProps["tasks"] = [];
+const NO_TUNING: NonNullable<GanttChartProps["tuning"]> = {};
 const DEFAULT_TOOLBAR: readonly GanttToolbarItem[] = [
   "title",
   "spacer",
   "viewModes",
 ];
 const ROW_HEIGHTS = { compact: 34, comfortable: 40, spacious: 52 };
-const MIN_UNIT_WIDTH = 6;
-const MAX_UNIT_WIDTH = 800;
-/** From this many tasks on, only the visible ones are in the DOM. */
-const VIRTUALIZE_FROM = 200;
-/** Says what a link would do before it is created. */
-const LINK_HINTS: Record<DependencyType, (a: string, b: string) => string> = {
-  FS: (a, b) => `${b} starts after ${a}`,
-  SS: (a, b) => `${b} starts together with ${a}, or later`,
-  FF: (a, b) => `${b} ends together with ${a}, or later`,
-  SF: (a, b) => `${b} ends after ${a} starts`,
-};
 /** Snap steps wider than this are bridged by following the pointer. */
 const SMOOTH_FROM = 24;
 
@@ -107,11 +91,37 @@ const classNames = (...names: (string | false | null | undefined)[]) =>
 const px = (value: number | string) =>
   typeof value === "number" ? `${value}px` : value;
 
+const getChangeType = (preview: DragPreview) =>
+  preview.type === "progress"
+    ? "progress"
+    : preview.type !== "move"
+      ? "resize"
+      : preview.toGroupId === preview.fromGroupId
+        ? "move"
+        : "regroup";
+
+const later = (a: Date | null, b: Date) => (a && a > b ? a : b);
+const earlier = (a: Date | null, b: Date) => (a && a < b ? a : b);
+
+/** Selected tasks that may move along with another one. */
+const getMovable = (
+  groups: TaskGroup[],
+  ids: ReadonlySet<string>,
+  can: (task: Task, group: TaskGroup, action: TaskEditAction) => boolean,
+) =>
+  groups.flatMap((group) =>
+    group.tasks
+      .filter((task) => ids.has(task.id) && can(task, group, "move"))
+      .map(({ id }) => id),
+  );
+
 /**
  * Interactive Gantt chart.
  *
  * Time and pixels are converted by one `TimeScale` (see `core/timeScale.ts`).
  * Everything below draws what that scale says and keeps no positions itself.
+ * This component only connects the parts: `useEditing` changes data, `useRows`
+ * decides what is shown where, `useTaskDrag` and `useTaskKeys` take the input.
  */
 export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
   (props, ref) => {
@@ -119,7 +129,6 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
       tasks: tasksProp = NO_TASKS,
       startDate,
       endDate,
-      title = "Project Timeline",
       currentDate,
       showCurrentDateMarker = true,
       todayLabel,
@@ -127,8 +136,8 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
       allowProgressEdit = true,
       allowTaskResize = true,
       allowTaskMove = true,
-      headerLabel = "Resources",
       showProgress = false,
+      progressStep = 1,
       darkMode = false,
       colorMode,
       theme = "default",
@@ -198,7 +207,40 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
       taskListWidth,
       emptyState,
       maxHeight,
+      calendar: calendarProp,
+      minDate,
+      maxDate,
+      texts: textsProp,
+      dateFormats: dateFormatsProp,
+      canEditTask,
+      validateChange,
+      allowRename = false,
+      shortcuts: shortcutsProp,
+      selectionMode = "multiple",
+      selectedTaskIds,
+      defaultSelectedTaskIds,
+      onSelectionChange,
+      onTaskContextMenu,
+      filterTask,
+      sortTasks,
+      hideEmptyGroups = false,
+      renderGroup,
+      allowListResize = false,
+      onTaskListWidthChange,
+      linkShape,
+      getLinkColor,
+      tuning = NO_TUNING,
     } = props;
+    const {
+      minUnitWidth = 6,
+      maxUnitWidth = 800,
+      zoomStep = 1.25,
+      minBarWidth = MIN_BAR_WIDTH,
+      virtualizeFrom = 200,
+      holdDelay = 280,
+      edgeSize = 48,
+      edgeSpeed = 1_100,
+    } = tuning;
 
     const rootRef = useRef<HTMLDivElement>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
@@ -218,32 +260,58 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
       dateLocale?.options?.weekStartsOn ??
       1) as WeekStart;
 
+    const texts = useMemo(() => resolveTexts(textsProp), [textsProp]);
+    const { title = texts.title, headerLabel = texts.resources } = props;
+    const dateFormats = useStable(dateFormatsProp);
+    const calendarOptions = useStable(calendarProp);
+    const calendar = useMemo(
+      () => (calendarOptions ? createWorkCalendar(calendarOptions) : null),
+      [calendarOptions],
+    );
+    const ownShortcuts = useStable(shortcutsProp || undefined);
+    const shortcuts = useMemo(
+      () => resolveShortcuts(shortcutsProp === false ? false : ownShortcuts),
+      [shortcutsProp, ownShortcuts],
+    );
+
     // ---- State ------------------------------------------------------------
 
     const [groups, setGroups] = useTaskData(tasksProp);
     const [activeMode, setActiveMode] = useState(viewMode as ViewMode);
     const [zoom, setZoom] = useState(1);
-    const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
     const [isAutoScrolling, setIsAutoScrolling] = useState(false);
-    const [exporting, setExporting] = useState<{
-      includeToday?: boolean;
-    } | null>(null);
+    const [exporting, setExporting] = useState<ExportState>(null);
     const isExporting = exporting !== null;
-    const [announcement, setAnnouncement] = useState("");
     const [ownCollapsed, setOwnCollapsed] = useState<string[]>(
       defaultCollapsedGroups ?? [],
     );
+    const [renamed, setRenamed] = useState<string | null>(null);
     const [hover, setHover] = useState<{
       taskId: string;
       x: number;
       y: number;
     } | null>(null);
+    const selection = useSelection({
+      groups,
+      mode: selectionMode,
+      controlled: selectedTaskIds,
+      initial: defaultSelectedTaskIds,
+      onChange: onSelectionChange,
+      onTaskSelect,
+    });
 
     const [lastModeProp, setLastModeProp] = useState(viewMode);
     if (lastModeProp !== viewMode) {
       setLastModeProp(viewMode);
       setActiveMode(viewMode as ViewMode);
       setZoom(1);
+    }
+    // The width people chose counts until the parent sets another one.
+    const [ownListWidth, setOwnListWidth] = useState<number | null>(null);
+    const [lastListWidth, setLastListWidth] = useState(taskListWidth);
+    if (lastListWidth !== taskListWidth) {
+      setLastListWidth(taskListWidth);
+      setOwnListWidth(null);
     }
 
     const collapsedGroups = controlledCollapsed ?? ownCollapsed;
@@ -296,7 +364,7 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
       baseRange,
       controlledStart: startTime,
       controlledEnd: endTime,
-      unitWidth: Math.max(MIN_UNIT_WIDTH, defaultUnitWidth * zoom),
+      unitWidth: Math.max(minUnitWidth, defaultUnitWidth * zoom),
       stretch:
         !infiniteScroll &&
         endTime !== null &&
@@ -314,20 +382,19 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
     });
     const { scale, visible } = timeline;
 
-    // ---- Links ------------------------------------------------------------
+    // ---- Rules ------------------------------------------------------------
 
+    const wantsSlack =
+      Boolean(columnsProp?.includes("slack")) ||
+      (Array.isArray(tooltip) && tooltip.includes("slack"));
+    const needsLinks =
+      showDependencyLinks ||
+      Boolean(autoSchedule) ||
+      showCriticalPath ||
+      wantsSlack;
     const links = useMemo(
-      () =>
-        showDependencyLinks || autoSchedule || showCriticalPath
-          ? resolveLinks(groups, dependencyLinks)
-          : [],
-      [
-        groups,
-        dependencyLinks,
-        showDependencyLinks,
-        autoSchedule,
-        showCriticalPath,
-      ],
+      () => (needsLinks ? resolveLinks(groups, dependencyLinks) : []),
+      [groups, dependencyLinks, needsLinks],
     );
     const linked = useMemo(
       () =>
@@ -340,81 +407,127 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
         ),
       [showDependencyLinks, links],
     );
-    const schedule = useMemo(
-      (): ScheduleOptions | null =>
-        autoSchedule
-          ? {
-              mode: autoSchedule === "chain" ? "chain" : "push",
-              links,
-              endDateMode,
-            }
+    const rules = useMemo(
+      (): ChangeRules => ({
+        schedule: autoSchedule
+          ? { mode: autoSchedule === "chain" ? "chain" : "push", links }
           : null,
-      [autoSchedule, links, endDateMode],
+        endDateMode,
+        calendar,
+      }),
+      [autoSchedule, links, endDateMode, calendar],
+    );
+
+    const minTime = toDate(minDate)?.getTime() ?? null;
+    const maxTime = toDate(maxDate)?.getTime() ?? null;
+    /** Limits for all tasks. Those of a single task come on top. */
+    const limits = useMemo(
+      () =>
+        getTaskLimits(
+          {
+            minDate: minTime === null ? undefined : new Date(minTime),
+            maxDate: maxTime === null ? undefined : new Date(maxTime),
+          },
+          null,
+          endDateMode,
+        ),
+      [minTime, maxTime, endDateMode],
+    );
+
+    const canLink = editMode && showDependencyLinks && allowDependencyEdit;
+    const mayLink = useCallback(
+      (task: Task, group: TaskGroup) =>
+        canLink && (canEditTask?.(task, group, "link") ?? true),
+      [canLink, canEditTask],
+    );
+    const canDelete = Boolean(onTaskDelete);
+    const can = useCallback(
+      (task: Task, group: TaskGroup, action: TaskEditAction) => {
+        const isAllowed = {
+          move: allowTaskMove,
+          resize: allowTaskResize,
+          progress: allowProgressEdit && showProgress,
+          regroup: allowRegroup && allowTaskMove,
+          link: canLink,
+          rename: allowRename,
+          delete: canDelete,
+        }[action];
+        return (
+          editMode &&
+          isAllowed &&
+          !task.locked &&
+          (canEditTask?.(task, group, action) ?? true)
+        );
+      },
+      [
+        editMode,
+        allowTaskMove,
+        allowTaskResize,
+        allowProgressEdit,
+        showProgress,
+        allowRegroup,
+        canLink,
+        allowRename,
+        canDelete,
+        canEditTask,
+      ],
     );
 
     // ---- Changes ----------------------------------------------------------
 
-    // The same words in the tooltip and for screen readers.
+    // The same words in the tooltip, in the list and for screen readers.
     const describeOptions = useMemo(
-      () => ({ endDateMode, viewMode: activeMode, locale: dateLocale }),
-      [endDateMode, activeMode, dateLocale],
+      () => ({
+        endDateMode,
+        viewMode: activeMode,
+        locale: dateLocale,
+        texts,
+        dateFormats,
+        calendar,
+      }),
+      [endDateMode, activeMode, dateLocale, texts, dateFormats, calendar],
     );
+    const editing = useEditing({
+      groups,
+      setGroups,
+      links,
+      rules,
+      limits,
+      can,
+      mayLink,
+      texts,
+      describeOptions,
+      validateChange,
+      onTaskUpdate,
+      onTaskRegroup,
+      onTasksChange,
+      onTaskDelete,
+      onDependencyCreate,
+      onDependencyDelete,
+    });
+    const { getName } = editing;
 
-    const commit = (change: TaskChange, rules = schedule) => {
-      const { from, to = from } = change;
-      const result = applyChange(groups, change, rules, endDateMode);
-      setGroups(result.groups);
-      setAnnouncement(describeTask(result.task, describeOptions));
-      if (from === to) onTaskUpdate?.(from, result.task);
-      else onTaskRegroup?.(result.task, from, to);
-      result.others.forEach(({ groupId, task }) =>
-        onTaskUpdate?.(groupId, task),
-      );
-      onTasksChange?.(result.groups);
+    /** The part of a drawn range in which tasks are allowed, if any. */
+    const clampRange = (range: { startDate: Date; endDate: Date }) => {
+      const span = getTaskSpan(range, endDateMode);
+      const from =
+        limits.start && limits.start > span.start ? limits.start : span.start;
+      const to = limits.end && limits.end < span.end ? limits.end : span.end;
+      if (from >= to) return null;
+      return {
+        span: { start: from, end: to },
+        startDate: from,
+        endDate: toEndDate(from, to, endDateMode),
+      };
     };
-
-    const findTask = (id: string) => {
-      for (const group of groups) {
-        const task = group.tasks.find((other) => other.id === id);
-        if (task) return { group, task };
-      }
-      return null;
-    };
-    const getName = (id: string) => findTask(id)?.task.name ?? id;
-
-    const createLink = (link: DependencyLink) => {
-      const target = findTask(link.to);
-      if (!target) return;
-      const { from, to, type = "FS", lag = 0 } = link;
-      const others = links.filter((old) => old.from !== from || old.to !== to);
-      commit(
-        { task: withDependency(target.task, link), from: target.group.id },
-        // The new link counts right away.
-        schedule && {
-          ...schedule,
-          links: [...others, { from, to, type, lag }],
-        },
-      );
-      setAnnouncement(`${getName(link.from)} linked to ${target.task.name}`);
-      onDependencyCreate?.(link);
-    };
-
-    const removeLink = (link: ResolvedLink) => {
-      const target = findTask(link.to);
-      const next = target && withoutDependency(target.task, link.from);
-      // Links from the `dependencyLinks` prop belong to the parent component.
-      if (
-        target &&
-        next &&
-        next.dependencies?.length !== target.task.dependencies?.length
-      ) {
-        const result = replaceTask(groups, next, target.group.id);
-        setGroups(result);
-        onTaskUpdate?.(target.group.id, next);
-        onTasksChange?.(result);
-      }
-      setAnnouncement("Link removed");
-      onDependencyDelete?.(link);
+    const createTask = (
+      groupId: string,
+      range: { startDate: Date; endDate: Date },
+    ) => {
+      const allowed = clampRange(range);
+      if (!allowed) return;
+      const { startDate: from, endDate: to } = allowed;
+      onTaskCreate?.(groupId, { startDate: from, endDate: to });
     };
 
     const { unitWidth } = scale;
@@ -436,26 +549,25 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
       const width = scale.dateToX(new Date(from.getTime() + stepMs));
       return snap === EXACT || width > SMOOTH_FROM;
     };
-    const canLink = editMode && showDependencyLinks && allowDependencyEdit;
-    const isLinkAllowed = (link: DependencyLink) =>
-      !createsCycle(
-        link,
-        links.filter(({ from, to }) => from !== link.from || to !== link.to),
-      );
 
     /** Selected tasks move together with the one that is dragged. */
+    const selectedIds = selection.ids;
+    const movableIds = useMemo(
+      () => getMovable(groups, selectedIds, can),
+      [groups, selectedIds, can],
+    );
     const toChange = useCallback(
       (change: DragPreview): TaskChange => ({
         task: change.task,
         from: change.fromGroupId,
         to: change.toGroupId,
         together: {
-          ids: selected.has(change.task.id) ? selected : [],
+          ids: selectedIds.has(change.task.id) ? movableIds : [],
           steps: change.type === "move" ? change.steps : 0,
           snap: change.snap,
         },
       }),
-      [selected],
+      [selectedIds, movableIds],
     );
     const drag = useTaskDrag({
       gridRef,
@@ -464,98 +576,112 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
       scale,
       snap,
       endDateMode,
-      bounds: infiniteScroll ? null : scale,
+      getRules: (task, groupId) => {
+        const group = groups.find(({ id }) => id === groupId);
+        const bounds = getTaskLimits(
+          task,
+          infiniteScroll
+            ? limits
+            : {
+                start: later(limits.start, scale.start),
+                end: earlier(limits.end, scale.end),
+              },
+          endDateMode,
+        );
+        return {
+          calendar,
+          limits: bounds,
+          canMove: group !== undefined && can(task, group, "move"),
+          canRegroup: group !== undefined && can(task, group, "regroup"),
+        };
+      },
+      progressStep,
+      minBarWidth,
+      holdDelay,
+      edgeSize,
+      edgeSpeed,
       smooth: smoothDragging ?? isWideStep(),
       threshold: movementThreshold,
-      allowRegroup,
-      onCommit: (change) => commit(toChange(change)),
-      onLink: createLink,
-      canLink: (link) => isLinkAllowed(link),
+      onCommit: (change) =>
+        editing.save(getChangeType(change), toChange(change)),
+      onLink: editing.createLink,
+      canLink: editing.isLinkAllowed,
       onDraw: (groupId, from, to) =>
-        onTaskCreate?.(groupId, { startDate: from, endDate: to }),
+        createTask(groupId, { startDate: from, endDate: to }),
       onAutoScroll: setIsAutoScrolling,
     });
     const { preview, draw, link: linkPreview } = drag;
 
     // While dragging, the chart shows what releasing the pointer would do.
-    const shownGroups = useMemo(
+    const result = useMemo(
       () =>
-        preview
-          ? applyChange(
-              groups,
-              toChange(preview),
-              preview.type === "progress" ? null : schedule,
-              endDateMode,
-            ).groups
-          : groups,
-      [groups, preview, schedule, toChange, endDateMode],
+        preview &&
+        applyChange(
+          groups,
+          toChange(preview),
+          getRulesFor(getChangeType(preview), rules),
+        ),
+      [groups, preview, rules, toChange],
     );
+    const shownGroups = result?.groups ?? groups;
+    const dragged = preview && findTask(groups, preview.task.id)?.task;
+    const problem =
+      preview && dragged && result && preview.task !== dragged
+        ? editing.getProblem(
+            getChangeType(preview),
+            dragged,
+            preview.toGroupId,
+            result,
+          )
+        : null;
 
     const critical = useMemo(
       () =>
         showCriticalPath
-          ? new Set(getCriticalPath(shownGroups, { links, endDateMode }))
+          ? new Set(
+              getCriticalPath(shownGroups, { links, endDateMode, calendar }),
+            )
           : null,
-      [showCriticalPath, shownGroups, links, endDateMode],
+      [showCriticalPath, shownGroups, links, endDateMode, calendar],
     );
-
-    // ---- Layout -----------------------------------------------------------
-
-    // Groups that did not change keep their layout object, and with it their
-    // rendered row.
-    const layoutCache = useMemo(
-      () => ({
-        options: {
-          scale,
-          layout,
-          rowHeight,
-          endDateMode,
-          labels: taskLabels,
-          laneHeader: isInline,
-        },
-        entries: new WeakMap<TaskGroup, GroupLayout>(),
-      }),
-      [scale, layout, rowHeight, endDateMode, taskLabels, isInline],
-    );
-    const layouts = useMemo(
+    const slack = useMemo(
       () =>
-        shownGroups.map((group) => {
-          const collapsed = isTree && collapsedGroups.includes(group.id);
-          const cached = layoutCache.entries.get(group);
-          if (cached && cached.collapsed === collapsed) return cached;
-          const next = layoutGroup(group, {
-            ...layoutCache.options,
-            collapsed,
-          });
-          layoutCache.entries.set(group, next);
-          return next;
-        }),
-      [shownGroups, layoutCache, isTree, collapsedGroups],
+        wantsSlack
+          ? getSlack(shownGroups, { links, endDateMode, calendar })
+          : null,
+      [wantsSlack, shownGroups, links, endDateMode, calendar],
     );
+
+    // ---- Rows -------------------------------------------------------------
 
     const taskCount = useMemo(
       () => groups.reduce((sum, group) => sum + group.tasks.length, 0),
       [groups],
     );
-    const virtualize = taskCount >= VIRTUALIZE_FROM && !isExporting;
-    const rowWindow = useVerticalWindow(
+    const virtualize = taskCount >= virtualizeFrom && !isExporting;
+    const { rows, layouts, isRowVisible } = useRows({
+      groups,
+      shown: shownGroups,
+      filterTask,
+      sortTasks,
+      hideEmptyGroups,
+      collapsedGroups,
+      layout: {
+        scale,
+        layout,
+        rowHeight,
+        endDateMode,
+        labels: taskLabels,
+        laneHeader: isInline,
+        minBarWidth,
+      },
       scrollRef,
-      virtualize && maxHeight !== undefined,
-    );
-    const rowIsVisible = useMemo(() => {
-      if (!rowWindow) return undefined;
-      let top = 0;
-      const shown = layouts.map(({ height }) => {
-        const isShown = top + height >= rowWindow.from && top <= rowWindow.to;
-        top += height;
-        return isShown;
-      });
-      return (index: number) => shown[index];
-    }, [layouts, rowWindow]);
+      isWindowed: virtualize && maxHeight !== undefined,
+    });
 
     const columns = useMemo(
-      () => resolveColumns(columnsProp, describeOptions),
-      [columnsProp, describeOptions],
+      () => resolveColumns(columnsProp, { ...describeOptions, slack }),
+      [columnsProp, describeOptions, slack],
     );
 
     const units = useMemo(
@@ -568,34 +694,6 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
         ? Math.floor(todayX / scale.unitWidth)
         : -1;
 
-    const weekends = useMemo(() => {
-      if (!highlightWeekends) return [];
-      if (activeMode === ViewMode.DAY) {
-        return units
-          .filter((unit) => isWeekend(unit.start))
-          .map(({ x, width }) => ({ x, width }));
-      }
-      if (activeMode !== ViewMode.HOUR && activeMode !== ViewMode.WEEK) {
-        return [];
-      }
-      const first = units[0];
-      const last = units[units.length - 1];
-      if (!first) return [];
-      const days = createTimeScale({
-        viewMode: ViewMode.DAY,
-        start: first.start,
-        end: last.end,
-        unitWidth: 1,
-      });
-      return days
-        .unitsBetween(0, days.width)
-        .filter((day) => isWeekend(day.start))
-        .map((day) => {
-          const x = scale.dateToX(day.start);
-          return { x, width: scale.dateToX(day.end) - x };
-        });
-    }, [highlightWeekends, activeMode, units, scale]);
-
     // ---- View mode and zoom -----------------------------------------------
 
     const availableModes = (
@@ -603,311 +701,80 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
     ) as ViewMode[];
     const showSelector = viewModes !== false && availableModes.length > 0;
 
+    const setViewMode = (mode: ViewMode) => {
+      setActiveMode(mode);
+      onViewModeChange?.(mode);
+    };
     const changeViewMode = (mode: ViewMode) => {
       if (mode === activeMode) return;
       setHover(null);
       setZoom(1);
-      setActiveMode(mode);
-      onViewModeChange?.(mode);
+      setViewMode(mode);
     };
-
-    const zoomTo = (next: number, anchor?: number) => {
-      const smallest = MIN_UNIT_WIDTH / defaultUnitWidth;
-      const largest = MAX_UNIT_WIDTH / defaultUnitWidth;
-      timeline.setZoomAnchor(anchor ?? timeline.getViewportWidth() / 2);
-      setZoom(Math.min(largest, Math.max(smallest, next)));
-    };
-
-    const zoomToFit = () => {
-      const width = timeline.getViewportWidth();
-      const range = getTaskRange(groups, endDateMode);
-      if (!range || width <= 0) return;
-      // The finest view whose columns stay readable.
-      const candidates = (showSelector ? availableModes : [activeMode]).map(
-        (mode) => {
-          const { unitCount } = createTimeScale({
-            viewMode: mode,
-            ...range,
-            unitWidth: 1,
-            minuteStep,
-            secondStep,
-            weekStartsOn,
-          });
-          return { mode, unitWidth: width / (unitCount + 1) };
-        },
-      );
-      const best =
-        candidates.find(
-          ({ mode, unitWidth }) => unitWidth >= DEFAULT_UNIT_WIDTH[mode] * 0.55,
-        ) ?? candidates[candidates.length - 1];
-      const base = unitWidthProp ?? DEFAULT_UNIT_WIDTH[best.mode];
-      if (best.mode !== activeMode) {
-        setActiveMode(best.mode);
-        onViewModeChange?.(best.mode);
-      }
-      setZoom(Math.min(MAX_UNIT_WIDTH, best.unitWidth) / base);
-      const middle = (range.start.getTime() + range.end.getTime()) / 2;
-      // After the new scale has been rendered.
-      window.setTimeout(
-        () => latestRef.current.scrollToDate(new Date(middle), false),
-        0,
-      );
-    };
-
-    const latestRef = useLatest({
+    const { zoomBy, zoomToFit } = useZoom({
+      timeline,
+      scrollRef,
+      listRef,
+      groups,
+      endDateMode,
       zoom,
-      zoomTo,
-      zoomToFit,
-      layouts,
-      isDark,
-      scrollToDate: timeline.scrollToDate,
-      now,
+      setZoom,
+      unitWidth: unitWidthProp,
+      viewMode: activeMode,
+      availableModes: showSelector ? availableModes : [activeMode],
+      setViewMode,
+      minUnitWidth,
+      maxUnitWidth,
+      step: zoomStep,
+      minuteStep,
+      secondStep,
+      weekStartsOn,
+      allowWheel: allowZoom,
     });
 
-    useEffect(() => {
-      const element = scrollRef.current;
-      if (!element || !allowZoom) return;
-      const onWheel = (event: WheelEvent) => {
-        if (!event.ctrlKey && !event.metaKey) return;
-        event.preventDefault();
-        const rect = element.getBoundingClientRect();
-        const list = getListInsets(element, listRef.current).left;
-        const factor = Math.exp(-event.deltaY * 0.0025);
-        latestRef.current.zoomTo(
-          latestRef.current.zoom * factor,
-          Math.max(0, event.clientX - rect.left - list),
-        );
-      };
-      // React registers wheel listeners as passive, which cannot stop the page zoom.
-      element.addEventListener("wheel", onWheel, { passive: false });
-      return () => element.removeEventListener("wheel", onWheel);
-    }, [allowZoom, latestRef]);
-
-    // ---- Imperative API ---------------------------------------------------
-
-    useImperativeHandle(ref, (): GanttChartRef => {
-      /** Renders every column and task for the duration of an export. */
-      const withFullChart = async <T,>(
-        run: (element: HTMLElement) => Promise<T>,
-        fallback: T,
-        options: ExportOptions = {},
-      ): Promise<T> => {
-        const element = rootRef.current;
-        if (!element) return fallback;
-        flushSync(() => setExporting({ includeToday: options.includeToday }));
-        try {
-          return await run(element);
-        } finally {
-          setExporting(null);
-        }
-      };
-      const withBackground = <T extends { backgroundColor?: string }>(
-        options?: T,
-      ) => ({
-        ...options,
-        backgroundColor:
-          options?.backgroundColor ??
-          getPaperColor(rootRef.current, latestRef.current.isDark),
-      });
-
-      return {
-        exportChart: (options) =>
-          withFullChart(
-            (element) => ExportService.export(element, withBackground(options)),
-            { success: false, error: "Container element not available" },
-            options,
-          ),
-        getDataUrl: (format, options) =>
-          withFullChart<string | null>(
-            (element) =>
-              ExportService.getDataUrl(
-                element,
-                format,
-                withBackground(options),
-              ),
-            null,
-            options,
-          ),
-        getBlob: (format, options) =>
-          withFullChart<Blob | null>(
-            (element) =>
-              ExportService.getBlob(element, format, withBackground(options)),
-            null,
-            options,
-          ),
-        copyToClipboard: (options) =>
-          withFullChart(
-            (element) =>
-              ExportService.copyToClipboard(element, withBackground(options)),
-            false,
-            options,
-          ),
-        getContainerElement: () => rootRef.current,
-        scrollToDate: (date) => {
-          const target = toDate(date);
-          if (target) latestRef.current.scrollToDate(target);
-        },
-        scrollToToday: () =>
-          latestRef.current.scrollToDate(latestRef.current.now),
-        scrollToTask: (taskId) => {
-          let top = 0;
-          for (const group of latestRef.current.layouts) {
-            const box = group.boxes.find(({ task }) => task.id === taskId);
-            if (box) {
-              const { startDate: from, endDate: to } = box.task;
-              const middle = (from.getTime() + to.getTime()) / 2;
-              latestRef.current.scrollToDate(new Date(middle));
-              const element = scrollRef.current;
-              if (element) {
-                element.scrollTop = Math.max(
-                  0,
-                  top + box.top - element.clientHeight / 2,
-                );
-              }
-              return;
-            }
-            top += group.height;
-          }
-        },
-        zoomIn: () => latestRef.current.zoomTo(latestRef.current.zoom * 1.25),
-        zoomOut: () => latestRef.current.zoomTo(latestRef.current.zoom / 1.25),
-        resetZoom: () => latestRef.current.zoomTo(1),
-        zoomToFit: () => latestRef.current.zoomToFit(),
-        getVisibleRange: timeline.getVisibleRange,
-      };
-    }, [latestRef, timeline.getVisibleRange]);
+    useChartHandle(ref, setExporting, {
+      rootRef,
+      scrollRef,
+      layouts,
+      isDark,
+      now,
+      zoomBy,
+      zoomToFit,
+      scrollToDate: timeline.scrollToDate,
+      getVisibleRange: timeline.getVisibleRange,
+      arrange: editing.arrange,
+    });
 
     // ---- Interaction ------------------------------------------------------
 
-    const selectTask = (task: Task, additive: boolean) => {
-      const isSelected = !selected.has(task.id);
-      const next = new Set(additive ? selected : []);
-      if (isSelected) next.add(task.id);
-      else next.delete(task.id);
-      setSelected(next);
-
-      groups.forEach((group) =>
-        group.tasks.forEach((other) => {
-          if (other.id !== task.id && selected.has(other.id) && !additive) {
-            onTaskSelect?.(other, false);
-          }
-        }),
-      );
-      onTaskSelect?.(task, isSelected);
-    };
-
     const activateTask = (task: Task, group: TaskGroup, additive: boolean) => {
       onTaskClick?.(task, group);
-      selectTask(task, additive);
+      selection.toggle(task, additive);
     };
-
-    const nudge = (
-      task: Task,
-      group: TaskGroup,
-      event: React.KeyboardEvent,
-    ) => {
-      const type = event.shiftKey ? "resize-right" : "move";
-      const allowed = event.shiftKey ? allowTaskResize : allowTaskMove;
-      if (!editMode || !allowed || task.locked) return;
-      if (event.shiftKey && task.milestone) return;
-      const { task: next, ...shift } = resolveNudge(
-        task,
-        type,
-        event.key === "ArrowRight" ? 1 : -1,
-        snap,
-        endDateMode,
-      );
-      if (next === task) return;
-      event.preventDefault();
-      commit({
-        task: next,
-        from: group.id,
-        together: {
-          ids: selected.has(task.id) ? selected : [],
-          ...shift,
-          steps: type === "move" ? shift.steps : 0,
-        },
-      });
-    };
-
-    /** Keyboard: links the selected tasks to the focused one, or unlinks them. */
-    const toggleLinks = (task: Task) => {
-      if (!canLink || task.locked) return;
-      const from = [...selected].find((id) => id !== task.id);
-      if (!from) {
-        setAnnouncement("Select the task that comes first, then press L here");
-        return;
-      }
-      const existing = links.find((l) => l.from === from && l.to === task.id);
-      if (existing) removeLink(existing);
-      else if (isLinkAllowed({ from, to: task.id })) {
-        createLink({ from, to: task.id, type: "FS" });
-      } else setAnnouncement("This link would close a circle");
-    };
-
-    const deleteTask = (task: Task, group: TaskGroup) => {
-      if (!onTaskDelete || !editMode || task.locked) return;
-      const next = groups.map((other) =>
-        other.id === group.id
-          ? { ...other, tasks: other.tasks.filter(({ id }) => id !== task.id) }
-          : other,
-      );
-      setGroups(next);
+    const startRename = (task: Task) => {
       setHover(null);
-      setAnnouncement(`${task.name} deleted`);
-      onTaskDelete(task, group);
-      onTasksChange?.(next);
+      setRenamed(task.id);
     };
-
-    const focusNeighbour = (event: React.KeyboardEvent, offset: number) => {
-      const bars = [
-        ...(gridRef.current?.querySelectorAll<HTMLElement>("[data-task-id]") ??
-          []),
-      ];
-      const index = bars.indexOf(event.currentTarget as HTMLElement);
-      const next = bars[index + offset];
-      if (!next) return;
-      event.preventDefault();
-      next.focus();
-    };
-
-    const handleKeyDown = (
-      event: React.KeyboardEvent,
-      task: Task,
-      group: TaskGroup,
-    ) => {
-      switch (event.key) {
-        case "Enter":
-        case " ":
-          event.preventDefault();
-          activateTask(task, group, event.ctrlKey || event.metaKey);
-          break;
-        case "ArrowLeft":
-        case "ArrowRight":
-          nudge(task, group, event);
-          break;
-        case "ArrowDown":
-          focusNeighbour(event, 1);
-          break;
-        case "ArrowUp":
-          focusNeighbour(event, -1);
-          break;
-        case "Delete":
-        case "Backspace":
-          deleteTask(task, group);
-          break;
-        case "l":
-        case "L":
-          if (!event.ctrlKey && !event.metaKey && !event.altKey) {
-            toggleLinks(task);
-          }
-          break;
-        case "Escape":
-          setHover(null);
-          setSelected(new Set());
-          break;
-      }
-    };
+    const { handleKeyDown, focusTask } = useTaskKeys({
+      shortcuts,
+      rows,
+      gridRef,
+      editing,
+      selection,
+      movableIds,
+      links,
+      can,
+      snap,
+      endDateMode,
+      calendar,
+      limits,
+      progressStep,
+      texts,
+      onActivate: activateTask,
+      onCreate: onTaskCreate && editMode ? createTask : undefined,
+      onRename: startRename,
+      onHide: () => setHover(null),
+    });
 
     const handleHover = (
       event: React.SyntheticEvent | null,
@@ -939,6 +806,10 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
       handleKeyDown,
       handleHover,
       onTaskDoubleClick,
+      onTaskContextMenu,
+      startRename,
+      can,
+      groups,
       wasDragged: drag.wasDragged,
     });
     const [rowHandlers] = useState(() => ({
@@ -952,11 +823,26 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
           event.ctrlKey || event.metaKey,
         );
       },
-      onDoubleClick: (_event: React.MouseEvent, task: Task) =>
-        handlersRef.current.onTaskDoubleClick?.(task),
+      onDoubleClick: (_event: React.MouseEvent, task: Task) => {
+        const latest = handlersRef.current;
+        latest.onTaskDoubleClick?.(task);
+        const found = findTask(latest.groups, task.id);
+        if (found && latest.can(task, found.group, "rename")) {
+          latest.startRename(task);
+        }
+      },
       onKeyDown: (event: React.KeyboardEvent, task: Task, group: TaskGroup) =>
         handlersRef.current.handleKeyDown(event, task, group),
     }));
+    const [handleContextMenu] = useState(
+      () => (event: React.MouseEvent, task: Task, group: TaskGroup) => {
+        const { onTaskContextMenu: open, can: isAllowed } = handlersRef.current;
+        // Holding a finger on a task picks it up.
+        const { pointerType } = event.nativeEvent as PointerEvent;
+        if (pointerType === "touch" && isAllowed(task, group, "move")) return;
+        open?.(event, task, group);
+      },
+    );
 
     const toggleGroup = (group: TaskGroup) => {
       const next = collapsedGroups.includes(group.id)
@@ -968,72 +854,38 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
 
     // ---- Tooltip ----------------------------------------------------------
 
-    const [tooltipBox, setTooltipBox] = useState({ left: 0, top: 0 });
-    // While dragging, the task as it would be saved, after all rules.
-    const placed = useMemo(() => {
-      const id = preview?.task.id ?? hover?.taskId;
-      if (id === undefined) return null;
-      for (const group of shownGroups) {
-        const task = group.tasks.find((other) => other.id === id);
-        if (task) return { group, task };
-      }
-      return null;
-    }, [preview, hover, shownGroups]);
-    const tooltipTask = tooltip === false ? null : (placed?.task ?? null);
-
-    /** Predecessors that push a dragged task back. */
-    const heldBy = useMemo(() => {
-      if (!preview || !placed || !schedule || preview.type === "progress") {
-        return [];
-      }
-      const wanted = getTaskSpan(preview.task, endDateMode);
-      const actual = getTaskSpan(placed.task, endDateMode);
-      if (wanted.start.getTime() === actual.start.getTime()) return [];
-      const moved = replaceTask(shownGroups, preview.task, placed.group.id);
-      const all = moved.flatMap(({ tasks }) => tasks);
-      return links
-        .filter(
-          (link) =>
-            link.to === preview.task.id &&
-            pushDependents(moved, link.to, { links: [link], endDateMode })
-              .length > 0,
-        )
-        .flatMap(({ from }) => all.find(({ id }) => id === from) ?? []);
-    }, [preview, placed, schedule, shownGroups, links, endDateMode]);
-
-    /** Where the dragged task would be saved, drawn through the whole chart. */
-    const guide = useMemo(() => {
-      if (!preview || !placed || preview.type === "progress") return null;
-      const span = getTaskSpan(placed.task, endDateMode);
-      const x = scale.dateToX(span.start);
-      return { x, width: scale.dateToX(span.end) - x };
-    }, [preview, placed, scale, endDateMode]);
-    useIsomorphicLayoutEffect(() => {
-      const root = rootRef.current;
-      const dragged = preview ?? linkPreview;
-      if (!root || (!dragged && !hover)) return;
-      const origin = root.getBoundingClientRect();
-      const x = dragged ? dragged.pointer.clientX - origin.left : hover!.x;
-      const y = dragged ? dragged.pointer.clientY - origin.top - 16 : hover!.y;
-      const element = root.querySelector<HTMLElement>(":scope > .rmg-tooltip");
-      const width = element?.offsetWidth ?? 0;
-      const height = element?.offsetHeight ?? 0;
-      const above = origin.top + y - height - 8;
-      const left = Math.max(
-        8,
-        Math.min(origin.width - width - 8, x - width / 2),
-      );
-      const top = above > 8 ? y - height - 8 : y + (dragged ? 44 : 40);
-      setTooltipBox((old) =>
-        old.left === left && old.top === top ? old : { left, top },
-      );
-    }, [preview, linkPreview, hover, tooltipTask]);
+    const { placed, heldBy, guide } = useDragDetails({
+      preview,
+      hoveredTaskId: hover?.taskId ?? null,
+      shownGroups,
+      links,
+      rules,
+      scale,
+    });
+    const tooltipTask =
+      tooltip === false || renamed !== null ? null : (placed?.task ?? null);
+    const tooltipBox = useTooltipPosition(
+      rootRef,
+      (origin) => {
+        const pointer = (preview ?? linkPreview)?.pointer;
+        if (pointer) {
+          return {
+            x: pointer.clientX - origin.left,
+            y: pointer.clientY - origin.top - 16,
+            below: 44,
+          };
+        }
+        return hover && { x: hover.x, y: hover.y, below: 40 };
+      },
+      [preview, linkPreview, hover, tooltipTask, problem],
+    );
 
     // ---- Render -----------------------------------------------------------
 
     const bandsShown = showTimelineHeader && hasBands(activeMode);
     const columnsWidth = columns.reduce((sum, { width }) => sum + width, 0);
     const listWidth =
+      ownListWidth ??
       taskListWidth ??
       (columnsWidth > 0 ? (isTree ? 210 : 160) + columnsWidth : undefined);
     const rootStyle = {
@@ -1079,91 +931,22 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
           title={title}
           className={styles.header}
           titleClassName={styles.title}
-          todayLabel={todayLabel ?? "Today"}
+          todayLabel={todayLabel ?? texts.today}
+          texts={texts}
           viewModes={
             !showSelector ? null : renderViewModeSelector ? (
               renderViewModeSelector(selector)
             ) : (
-              <ViewModeSelector {...selector} />
+              <ViewModeSelector {...selector} texts={texts} />
             )
           }
           onToday={() => timeline.scrollToDate(now)}
           onPage={page}
-          onZoom={(factor) => zoomTo(zoom * factor)}
+          onZoom={zoomBy}
           onFit={zoomToFit}
         />
       );
     };
-
-    const renderLinkPreview = () => {
-      if (!linkPreview) return null;
-      let top = 0;
-      for (const { boxes, height } of layouts) {
-        const box = boxes.find(({ task }) => task.id === linkPreview.from);
-        if (box) {
-          const isEnd = linkPreview.fromSide === "end";
-          const points = routeLink(
-            {
-              x: isEnd ? box.x + box.width : box.x,
-              y: top + box.top + box.height / 2,
-              side: linkPreview.fromSide,
-            },
-            {
-              x: linkPreview.x,
-              y: linkPreview.y,
-              side: linkPreview.link?.type[1] === "F" ? "end" : "start",
-            },
-            rowHeight,
-          );
-          const isInvalid = linkPreview.link && !linkPreview.isAllowed;
-          return (
-            <svg className="rmg-dependency-links rmg-link-preview" aria-hidden>
-              <polyline
-                points={points.join(" ")}
-                className={isInvalid ? "rmg-link-invalid" : undefined}
-              />
-              <circle cx={linkPreview.x} cy={linkPreview.y} r="4" />
-            </svg>
-          );
-        }
-        top += height;
-      }
-      return null;
-    };
-
-    const renderMarkers = () =>
-      markers?.map((marker, index) => {
-        const from = toDate(marker.date);
-        if (!from) return null;
-        const to = marker.endDate ? toDate(marker.endDate) : null;
-        const x = scale.dateToX(from);
-        const style = marker.color
-          ? ({ "--rmg-marker-color": marker.color } as React.CSSProperties)
-          : undefined;
-        return to ? (
-          <div
-            key={marker.id ?? index}
-            className="rmg-marker-range"
-            style={{
-              ...style,
-              left: `${x}px`,
-              width: `${scale.dateToX(to) - x}px`,
-            }}
-          >
-            {marker.label && (
-              <span className="rmg-marker-range-label">{marker.label}</span>
-            )}
-          </div>
-        ) : (
-          <MarkerLine
-            key={marker.id ?? index}
-            x={x}
-            label={marker.label}
-            className="rmg-today-marker rmg-marker"
-            style={style}
-          />
-        );
-      });
 
     return (
       <div
@@ -1173,6 +956,7 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
           isDark && "rmg-dark",
           (preview || linkPreview) && "rmg-is-dragging",
           linkPreview && "rmg-is-linking",
+          problem !== null && "rmg-is-refused",
           isExporting && "rmg-exporting",
           prefersReducedMotion() && "rmg-reduced-motion",
           styles.container,
@@ -1208,7 +992,7 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
               data-side={taskListPosition}
             >
               {renderTaskList({
-                tasks: shownGroups,
+                tasks: rows,
                 headerLabel,
                 onGroupClick,
                 viewMode: activeMode,
@@ -1218,7 +1002,7 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
             <TaskList
               listRef={listRef}
               showIcon
-              tasks={shownGroups}
+              tasks={rows}
               layouts={layouts}
               layout={layout}
               rowHeight={rowHeight}
@@ -1237,10 +1021,24 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
               viewMode={activeMode}
               showTimelineHeader={showTimelineHeader}
               hasBands={bandsShown}
-              isVisible={rowIsVisible}
+              isVisible={isRowVisible}
               columns={columns}
               side={taskListPosition}
-            />
+              texts={texts}
+              renderGroup={renderGroup}
+            >
+              {allowListResize && !isExporting && (
+                <ListResizer
+                  listRef={listRef}
+                  side={taskListPosition}
+                  label={texts.resizeList}
+                  onResize={(width) => {
+                    setOwnListWidth(width);
+                    onTaskListWidthChange?.(width);
+                  }}
+                />
+              )}
+            </TaskList>
           )}
 
           <div
@@ -1273,7 +1071,7 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
                     exporting?.includeToday === false ? -1 : todayIndex
                   }
                   highlight={guide}
-                  locale={dateLocale}
+                  options={describeOptions}
                   showBands={bandsShown}
                   className={styles.timeline}
                 />
@@ -1285,34 +1083,31 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
                 data-rmg-component="timeline-grid"
                 data-view-mode={activeMode}
               >
-                {weekends.map(({ x, width }) => (
-                  <div
-                    key={x}
-                    className="rmg-weekend"
-                    style={{ left: `${x}px`, width: `${width}px` }}
-                  />
-                ))}
+                <FreeTime
+                  scale={scale}
+                  units={units}
+                  viewMode={activeMode}
+                  showDays={highlightWeekends}
+                  calendar={calendar}
+                  limits={limits}
+                />
                 {guide && (
                   <div
                     className="rmg-drag-guide"
                     style={{ left: `${guide.x}px`, width: `${guide.width}px` }}
                   />
                 )}
-                {renderMarkers()}
+                {markers && <Markers markers={markers} scale={scale} />}
 
                 {layouts.map((groupLayout, index) => {
                   const { group } = groupLayout;
-                  const isDrawing = draw?.groupId === group.id;
-                  let drawn = null;
-                  if (draw && isDrawing) {
-                    const range = getTaskRange(
-                      [{ ...group, tasks: [{ id: "", name: "", ...draw }] }],
-                      endDateMode,
-                    )!;
-                    const x = scale.dateToX(range.start);
-                    drawn = { x, width: scale.dateToX(range.end) - x };
-                  }
-                  if (rowIsVisible && !rowIsVisible(index)) {
+                  const range =
+                    draw?.groupId === group.id ? clampRange(draw)?.span : null;
+                  const drawX = range ? scale.dateToX(range.start) : 0;
+                  const drawn = range
+                    ? { x: drawX, width: scale.dateToX(range.end) - drawX }
+                    : null;
+                  if (isRowVisible && !isRowVisible(index)) {
                     return (
                       <div
                         key={group.id}
@@ -1341,14 +1136,11 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
                           ? hover.taskId
                           : null
                       }
-                      selected={selected}
+                      selected={selectionMode === "none" ? null : selectedIds}
                       critical={critical}
                       editMode={editMode}
-                      allowProgressEdit={allowProgressEdit}
-                      allowTaskResize={allowTaskResize}
-                      allowTaskMove={allowTaskMove}
+                      can={can}
                       showProgress={showProgress}
-                      allowLinking={canLink}
                       linked={linked}
                       showBaselines={showBaselines}
                       labels={taskLabels}
@@ -1359,11 +1151,16 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
                       className={styles.taskRow}
                       itemClassName={styles.taskItem}
                       describeOptions={describeOptions}
+                      texts={texts}
+                      renderGroup={renderGroup}
                       getTaskColor={getTaskColor}
                       renderTask={renderTask}
                       onDragStart={drag.startDrag}
                       onDrawStart={
                         onTaskCreate && editMode ? drag.startDraw : undefined
+                      }
+                      onContextMenu={
+                        onTaskContextMenu ? handleContextMenu : undefined
                       }
                       {...rowHandlers}
                     />
@@ -1373,7 +1170,9 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
                 {layouts.length === 0 && (
                   <div className="rmg-empty">
                     <div className="rmg-empty-content">
-                      {emptyState ?? "No tasks yet"}
+                      {groups.length > 0
+                        ? texts.noMatches
+                        : (emptyState ?? texts.noTasks)}
                     </div>
                   </div>
                 )}
@@ -1387,10 +1186,39 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
                     activeTaskId={preview?.task.id ?? hover?.taskId ?? null}
                     instanceId={instanceId}
                     getName={getName}
-                    onRemove={canLink ? removeLink : undefined}
+                    onRemove={canLink ? editing.removeLink : undefined}
+                    shape={linkShape}
+                    getColor={getLinkColor}
+                    texts={texts}
                   />
                 )}
-                {renderLinkPreview()}
+                {linkPreview && (
+                  <LinkPreview
+                    preview={linkPreview}
+                    layouts={layouts}
+                    rowHeight={rowHeight}
+                  />
+                )}
+                {renamed !== null && (
+                  <RenameField
+                    key={renamed}
+                    taskId={renamed}
+                    layouts={layouts}
+                    label={texts.rename(getName(renamed))}
+                    onSave={(name) => {
+                      const found = findTask(groups, renamed);
+                      if (!found) return;
+                      editing.save("rename", {
+                        task: { ...found.task, name },
+                        from: found.group.id,
+                      });
+                    }}
+                    onClose={(wasKeyboard) => {
+                      setRenamed(null);
+                      if (wasKeyboard) focusTask(renamed);
+                    }}
+                  />
+                )}
 
                 {(exporting?.includeToday ?? showCurrentDateMarker) &&
                   todayIndex >= 0 && (
@@ -1425,6 +1253,11 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
             endDateMode={endDateMode}
             items={tooltip || undefined}
             heldBy={heldBy}
+            problem={problem}
+            texts={texts}
+            dateFormats={dateFormats}
+            calendar={calendar}
+            slack={slack?.get(tooltipTask.id)}
             getTaskName={getName}
             locale={locale}
             renderTooltip={renderTooltip}
@@ -1440,24 +1273,30 @@ export const GanttChart = forwardRef<GanttChartRef, GanttChartProps>(
             style={{ left: `${tooltipBox.left}px`, top: `${tooltipBox.top}px` }}
           >
             {linkPreview.isAllowed
-              ? LINK_HINTS[linkPreview.link.type](
+              ? texts.linkHints[linkPreview.link.type](
                   getName(linkPreview.link.from),
                   getName(linkPreview.link.to),
                 )
-              : "This link would close a circle"}
+              : texts.linkCircle}
           </div>
         )}
 
         {editMode && (
           <span id={`${instanceId}-help`} className="rmg-sr-only">
-            Arrow left and right move the task. Shift with arrow left and right
-            changes its end.
-            {canLink &&
-              " Select a task, then press L on another one to link or unlink them."}
+            {texts.keyboardHelp({
+              move: allowTaskMove
+                ? [...shortcuts.moveEarlier, ...shortcuts.moveLater]
+                : [],
+              resize: allowTaskResize
+                ? [...shortcuts.endEarlier, ...shortcuts.endLater]
+                : [],
+              link: canLink ? [...shortcuts.link] : [],
+              rename: allowRename ? [...shortcuts.rename] : [],
+            })}
           </span>
         )}
         <span className="rmg-sr-only" aria-live="polite">
-          {announcement}
+          {editing.announcement}
         </span>
       </div>
     );

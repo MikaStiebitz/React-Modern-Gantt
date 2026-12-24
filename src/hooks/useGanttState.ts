@@ -7,8 +7,12 @@ import {
 } from "../agent/operations";
 import { normalizeGroups } from "../core/normalize";
 import type { TaskGroup, TaskGroupInput } from "../types/core";
+import { useLatest } from "./internal";
 
-const HISTORY_LIMIT = 100;
+export interface GanttStateOptions extends ApplyOptions {
+  /** How many steps can be undone. Default: 100 */
+  historyLimit?: number;
+}
 
 interface History {
   past: TaskGroup[][];
@@ -38,15 +42,23 @@ export interface UseGanttStateReturn {
   };
 }
 
-const push = ({ past, present }: History, next: TaskGroup[]): History => ({
-  past: [...past, present].slice(-HISTORY_LIMIT),
+const push = (
+  { past, present }: History,
+  next: TaskGroup[],
+  limit: number,
+): History => ({
+  past: limit > 0 ? [...past, present].slice(-limit) : [],
   present: next,
   future: [],
 });
 
-/** Holds the data of a chart, with undo and redo. */
+/**
+ * Holds the data of a chart, with undo and redo. `autoSchedule` and `calendar`
+ * apply to all operations, unless `apply` gets its own.
+ */
 export function useGanttState(
   initial: TaskGroupInput[] | (() => TaskGroupInput[]) = [],
+  options: GanttStateOptions = {},
 ): UseGanttStateReturn {
   const [history, render] = useState<History>(() => ({
     past: [],
@@ -56,6 +68,7 @@ export function useGanttState(
     future: [],
   }));
   const { present } = history;
+  const optionsRef = useLatest(options);
 
   // Calls that follow each other directly must build on one another, before
   // React has rendered. So the latest history lives in a ref.
@@ -73,26 +86,28 @@ export function useGanttState(
           normalizeGroups(
             typeof next === "function" ? next(old.present) : next,
           ),
+          optionsRef.current.historyLimit ?? 100,
         ),
       );
     },
-    [setHistory],
+    [setHistory, optionsRef],
   );
 
   const apply = useCallback<UseGanttStateReturn["apply"]>(
-    (operations, options) => {
+    (operations, own) => {
+      const { historyLimit = 100, ...defaults } = optionsRef.current;
       const list = Array.isArray(operations) ? operations : [operations];
       const { tasks, results } = applyGanttOperations(
         historyRef.current.present,
         list,
-        options,
+        { ...defaults, ...own },
       );
       if (results.some(({ ok }) => ok)) {
-        setHistory((old) => push(old, tasks));
+        setHistory((old) => push(old, tasks, historyLimit));
       }
       return results;
     },
-    [setHistory],
+    [setHistory, optionsRef],
   );
 
   const undo = useCallback(

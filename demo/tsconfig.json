@@ -16,6 +16,7 @@
       "react-modern-gantt": ["../src/index.ts"],
       "react-modern-gantt/templates": ["../src/templates/index.ts"],
       "react-modern-gantt/agent": ["../src/agent/index.ts"],
+      "react-modern-gantt/locales": ["../src/locales/index.ts"],
       "react-modern-gantt/core": ["../src/core/index.ts"],
       "react-modern-gantt/styles.css": ["../src/styles/gantt.css"],
       "react": ["./node_modules/@types/react"],

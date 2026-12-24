@@ -1,4 +1,5 @@
 import React from "react";
+import type { GanttTexts } from "../../locales/types";
 import type { TaskGroup } from "../../types";
 
 /** Expands and collapses a group of the tree layout. */
@@ -6,12 +7,13 @@ const GroupToggle: React.FC<{
   group: TaskGroup;
   isCollapsed: boolean;
   onToggle?: (group: TaskGroup) => void;
-}> = ({ group, isCollapsed, onToggle }) => (
+  texts: GanttTexts;
+}> = ({ group, isCollapsed, onToggle, texts }) => (
   <button
     type="button"
     className="rmg-tree-toggle"
     aria-expanded={!isCollapsed}
-    aria-label={`${isCollapsed ? "Expand" : "Collapse"} ${group.name}`}
+    aria-label={(isCollapsed ? texts.expand : texts.collapse)(group.name)}
     onClick={(event) => {
       event.stopPropagation();
       onToggle?.(group);

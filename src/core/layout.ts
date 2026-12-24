@@ -1,4 +1,5 @@
 import type { Task, TaskGroup } from "../types/core";
+import { isLate, toLimitEnd } from "./limits";
 import { getTaskSpan, type EndDateMode } from "./normalize";
 import type { TimeScale } from "./timeScale";
 
@@ -38,6 +39,8 @@ export interface TaskBox {
   height: number;
   /** Where the task was planned to be. */
   baseline: { x: number; width: number } | null;
+  /** The end of the last day that is still in time. */
+  deadline: { x: number; isLate: boolean } | null;
 }
 
 export interface GroupLayout {
@@ -62,6 +65,8 @@ export interface LayoutOptions {
   labels?: GanttTaskLabels;
   /** Leaves room for the name of the group above its first row. */
   laneHeader?: boolean;
+  /** Bars never get narrower than this. Default: 8 */
+  minBarWidth?: number;
 }
 
 export function getBarHeight(
@@ -107,6 +112,7 @@ export function layoutGroup(
     collapsed = false,
     labels = "inside",
     laneHeader = false,
+    minBarWidth = MIN_BAR_WIDTH,
   }: LayoutOptions,
 ): GroupLayout {
   const height = getBarHeight(rowHeight, labels);
@@ -120,8 +126,14 @@ export function layoutGroup(
       const planX = scale.dateToX(plan.start);
       baseline = { x: planX, width: scale.dateToX(plan.end) - planX };
     }
-    const width = Math.max(MIN_BAR_WIDTH, exact);
-    return { task, x, width, height, baseline };
+    const deadline = task.deadline
+      ? {
+          x: scale.dateToX(toLimitEnd(task.deadline, endDateMode)),
+          isLate: isLate(task, span, endDateMode),
+        }
+      : null;
+    const width = Math.max(minBarWidth, exact);
+    return { task, x, width, height, baseline, deadline };
   });
 
   const isTree = layout === "tree";

@@ -50,14 +50,6 @@ Today is highlighted in the dates, with a line through the chart. `todayLabel="T
 />
 ```
 
-## Languages
+## First day of the week
 
-Pass a locale from `date-fns`. It decides the names of months and the first day of the week.
-
-```tsx
-import { de } from "date-fns/locale";
-
-<GanttChart locale={de} />;
-```
-
-`weekStartsOn` sets the first day of the week by hand, from `0` for Sunday to `6` for Saturday.
+The `locale` decides whether a week begins on Monday or Sunday, see [Languages and formats](/docs/languages). `weekStartsOn` sets the first day of the week by hand, from `0` for Sunday to `6` for Saturday.

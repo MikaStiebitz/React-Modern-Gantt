@@ -13,6 +13,37 @@ export function useLatest<T>(value: T) {
   return ref;
 }
 
+/**
+ * Keeps an object as long as its entries stay the same, so that literals in
+ * JSX do not count as a change with every render.
+ */
+export function useStable<T extends object | undefined>(value: T): T {
+  const [stable, setStable] = useState(value);
+  if (stable === value || isSame(stable, value)) return stable;
+  setStable(value);
+  return value;
+}
+
+function isSame(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (a instanceof Date && b instanceof Date) {
+    return a.getTime() === b.getTime();
+  }
+  if (!isPlain(a) || !isPlain(b)) return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => isSame(a[key], b[key]))
+  );
+}
+
+function isPlain(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null) return false;
+  if (Array.isArray(value)) return true;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
 let instanceCounter = 0;
 
 /** A DOM id prefix per chart. `useId` does not exist in React 17. */

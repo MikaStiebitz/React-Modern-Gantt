@@ -999,7 +999,8 @@ svg {
 .field select {
   width: 100%;
 }
-:is(.field, .example-tools) select {
+:is(.field, .example-tools) select,
+.example-tools input {
   min-height: 2.75rem;
   padding: 0 0.75rem;
   border: 1px solid color-mix(in oklch, var(--ink) 45%, transparent);

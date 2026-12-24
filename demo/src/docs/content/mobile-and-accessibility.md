@@ -25,10 +25,36 @@ The chart adapts to the width it gets, not to the window. It works with touch, m
 | Arrow up, arrow down          | Previous or next task                     |
 | Arrow left, arrow right       | Moves the task by one step                |
 | Shift and arrow left or right | Changes the end of the task               |
+| Alt, Shift and arrow          | Changes the start of the task             |
+| Alt and arrow up or down      | Moves the task to another group           |
+| Plus, minus                   | Changes the progress                      |
+| N                             | Creates a task after this one             |
+| F2                            | Renames the task                          |
+| L                             | Links the selected task to this one       |
 | Enter or space                | Selects the task                          |
 | Ctrl or Cmd and Enter         | Adds the task to the selection            |
+| Ctrl or Cmd and A             | Selects all tasks                         |
 | Delete                        | Removes the task, or a focused link       |
+| Ctrl or Cmd and Delete        | Removes all selected tasks                |
 | Escape                        | Cancels a drag or clears the selection    |
+
+Keys only work for what the chart allows, so N does nothing without `onTaskCreate`.
+
+### Your own keys
+
+`shortcuts` changes single keys or turns them off. `Mod` is Ctrl, or Cmd on a Mac. `shortcuts={false}` turns off all of them.
+
+```tsx
+<GanttChart
+  shortcuts={{
+    delete: "Mod+Backspace",
+    moveLater: ["ArrowRight", "d"],
+    rename: false,
+  }}
+/>
+```
+
+The names of the actions are `select`, `selectMore`, `selectAll`, `clearSelection`, `previousTask`, `nextTask`, `moveEarlier`, `moveLater`, `startEarlier`, `startLater`, `endEarlier`, `endLater`, `progressLess`, `progressMore`, `groupAbove`, `groupBelow`, `create`, `rename`, `link`, `delete` and `deleteSelected`.
 
 ## Screen readers
 

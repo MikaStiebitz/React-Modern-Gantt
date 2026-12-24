@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import type { GanttTaskLabels } from "../../core/layout";
 import type { TaskDragType, TaskItemProps } from "../../types";
+import { resolveTexts } from "../../utils/format";
 
 /** Rough width of a label: enough to decide whether it fits into the bar. */
 const labelFits = (name: string, width: number) =>
@@ -34,7 +35,9 @@ const TaskItem: React.FC<TaskItemProps> = ({
   isHovered,
   isDragging,
   isSelected = false,
+  isSelectable = true,
   isCritical = false,
+  isLate = false,
   allowLinking = false,
   hasOutgoingLink = false,
   crowded,
@@ -47,6 +50,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
   instanceId,
   className = "",
   ariaLabel,
+  texts: ownTexts,
   getTaskColor,
   renderTask,
   onPointerDown,
@@ -55,6 +59,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
   onMouseLeave,
   onClick,
   onDoubleClick,
+  onContextMenu,
   onKeyDown,
   onFocus,
   onBlur,
@@ -65,6 +70,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
   const [draftPercent, setDraftPercent] = useState<number | null>(null);
 
   if (!task || !task.id) return null;
+  const texts = resolveTexts(ownTexts);
 
   const canEdit = editMode && !task.locked;
   const canMove = canEdit && allowTaskMove;
@@ -125,7 +131,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
     role: "button",
     tabIndex: 0,
     "aria-label": ariaLabel ?? task.name,
-    "aria-pressed": onClick ? isSelected : undefined,
+    "aria-pressed": onClick && isSelectable ? isSelected : undefined,
     "aria-describedby": canEdit ? `${instanceId}-help` : undefined,
     onPointerDown: canMove && onPointerDown ? start("move") : undefined,
     onMouseDown: canMove && onMouseDown ? legacyStart("move") : undefined,
@@ -133,6 +139,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
     onMouseLeave: () => onMouseLeave?.(),
     onClick: (event: React.MouseEvent) => onClick?.(event, task),
     onDoubleClick: (event: React.MouseEvent) => onDoubleClick?.(event, task),
+    onContextMenu: (event: React.MouseEvent) => onContextMenu?.(event, task),
     onKeyDown: (event: React.KeyboardEvent) => onKeyDown?.(event, task),
     onFocus: (event: React.FocusEvent) => onFocus?.(event, task),
     onBlur: () => onBlur?.(),
@@ -189,6 +196,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
     isDragging && task.milestone && "rmg-milestone-dragging",
     isSelected && "rmg-task-selected",
     isCritical && "rmg-task-critical",
+    isLate && "rmg-task-late",
     hasOutgoingLink && "rmg-task-linked",
     className,
   ]
@@ -205,13 +213,13 @@ const TaskItem: React.FC<TaskItemProps> = ({
       <span
         className={`rmg-link-dot rmg-link-dot-start ${dotInside("start")}`}
         onPointerDown={start("link-start")}
-        title="Drag to the task that comes before"
+        title={texts.linkBefore}
         data-rmg-handle="link-start"
       />
       <span
         className={`rmg-link-dot rmg-link-dot-end ${dotInside("end")}`}
         onPointerDown={start("link-end")}
-        title="Drag to the task that comes next"
+        title={texts.linkAfter}
         data-rmg-handle="link-end"
       />
     </>
@@ -251,7 +259,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
 
       {nameClass !== null && (
         <div className={`rmg-task-item-name ${nameClass}`}>
-          {task.name || "Unnamed Task"}
+          {task.name || texts.unnamedTask}
         </div>
       )}
 
@@ -284,7 +292,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
           }}
           onPointerDown={startProgress}
           onMouseDown={(event) => event.stopPropagation()}
-          title="Drag to adjust progress"
+          title={texts.progressHandle}
           data-rmg-component="progress-handle"
         />
       )}

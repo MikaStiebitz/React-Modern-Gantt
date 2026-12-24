@@ -6,6 +6,7 @@ export default defineConfig({
     core: "src/core/index.ts",
     templates: "src/templates/index.ts",
     agent: "src/agent/index.ts",
+    locales: "src/locales/index.ts",
   },
   format: ["esm", "cjs"],
   platform: "neutral",

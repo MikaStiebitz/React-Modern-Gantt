@@ -310,6 +310,42 @@
   background: var(--rmg-surface-color);
 }
 
+/* The edge of the list. Wider than its line, so it is easy to grab. */
+.rmg-list-resizer {
+  position: absolute;
+  top: 0;
+  right: -5px;
+  bottom: 0;
+  z-index: 2;
+  width: 9px;
+  outline: none;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.rmg-list-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: var(--rmg-accent-color);
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.rmg-list-resizer:hover::after,
+.rmg-list-resizer:focus-visible::after,
+.rmg-list-resizer:active::after {
+  opacity: 1;
+}
+
+.rmg-task-list[data-side="right"] .rmg-list-resizer {
+  right: auto;
+  left: -5px;
+}
+
 .rmg-task-list-header {
   position: sticky;
   top: 0;
@@ -688,6 +724,19 @@
   background: var(--rmg-weekend-color);
 }
 
+/* Time before `minDate` and after `maxDate`. */
+.rmg-outside {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--rmg-muted-text-color) 16%, transparent) 0 1px,
+    transparent 1px 7px
+  );
+  pointer-events: none;
+}
+
 .rmg-task-row {
   position: relative;
   border-bottom: 1px solid var(--rmg-border-color);
@@ -929,6 +978,64 @@ button.rmg-lane-name:hover {
 
 .rmg-drop-slot-milestone {
   border-color: transparent;
+}
+
+/* Releasing the pointer here would not save anything. */
+.rmg-is-refused .rmg-drop-slot {
+  border-color: var(--rmg-critical-color);
+  background: color-mix(in srgb, var(--rmg-critical-color) 10%, transparent);
+}
+
+.rmg-is-refused :is(.rmg-drag-guide, .rmg-timeline-highlight) {
+  border-color: var(--rmg-critical-color);
+}
+
+.rmg-is-refused .rmg-timeline-highlight {
+  background: color-mix(in srgb, var(--rmg-critical-color) 14%, transparent);
+}
+
+.rmg-is-refused .rmg-drop-slot-milestone {
+  border-color: transparent;
+}
+
+.rmg-deadline {
+  position: absolute;
+  z-index: 3;
+  width: 0;
+  border-left: 2px solid var(--rmg-text-color);
+  pointer-events: none;
+}
+
+.rmg-deadline::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 7px solid var(--rmg-text-color);
+}
+
+.rmg-deadline[data-late="true"],
+.rmg-deadline[data-late="true"]::before {
+  border-left-color: var(--rmg-critical-color);
+}
+
+.rmg-rename {
+  position: absolute;
+  z-index: 6;
+  box-sizing: border-box;
+  min-width: 160px;
+  height: var(--rmg-task-height);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--rmg-task-border-radius);
+  outline: 2px solid var(--rmg-accent-color);
+  background: var(--rmg-tooltip-text);
+  color: var(--rmg-tooltip-bg);
+  font: inherit;
+  font-size: 0.875em;
+  transform: translateY(-50%);
 }
 
 .rmg-baseline {
@@ -1432,6 +1539,11 @@ button.rmg-lane-name:hover {
   opacity: 0.75;
 }
 
+.rmg-tooltip-problem {
+  opacity: 1;
+  font-weight: 600;
+}
+
 .rmg-tooltip-content {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -1471,7 +1583,7 @@ button.rmg-lane-name:hover {
   }
 
   /* Tap a task first, then its handles can be used. */
-  .rmg-task-item:not([aria-pressed="true"])
+  .rmg-task-item[aria-pressed="false"]
     :is(.rmg-resize-handle, .rmg-progress-handle, .rmg-link-dot) {
     pointer-events: none;
   }
@@ -1481,13 +1593,20 @@ button.rmg-lane-name:hover {
     height: 40px;
   }
 
+  /* Smaller text makes iOS zoom into the page. */
+  .rmg-rename {
+    height: 40px;
+    font-size: 16px;
+  }
+
   .rmg-toolbar-icon-button {
     width: 40px;
   }
 }
 
 @container rmg-chart (max-width: 719px) {
-  .rmg-list-cell {
+  .rmg-list-cell,
+  .rmg-list-resizer {
     display: none;
   }
 

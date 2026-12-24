@@ -28,6 +28,12 @@ export { getTaskRange } from "./range";
 export type { DateRange } from "./range";
 export { resolveDrag, resolveNudge, shiftTaskBySteps } from "./drag";
 export type { DateDragType, DragResult } from "./drag";
+export type { DragRules, TaskShift } from "./drag";
+export { createWorkCalendar } from "./calendar";
+export type { CalendarOptions, Holiday, WorkCalendar } from "./calendar";
+export { alignToCalendar, placeOnCalendar, shiftByWork } from "./work";
+export { breaksLimits, getTaskLimits, isLate } from "./limits";
+export type { DateLimits } from "./limits";
 export { layoutGroup, getGroupHeight, getBarHeight } from "./layout";
 export type {
   GanttLayout,
@@ -44,11 +50,14 @@ export {
   withDependency,
   withoutDependency,
 } from "./links";
-export type { LinkPath, ResolvedLink } from "./links";
+export type { LinkPath, LinkShape, ResolvedLink } from "./links";
 export {
   createsCycle,
   findDependencyCycle,
   getCriticalPath,
+  getSlack,
   getSuccessors,
   pushDependents,
+  schedulePlan,
 } from "./schedule";
+export type { PlanOptions } from "./schedule";

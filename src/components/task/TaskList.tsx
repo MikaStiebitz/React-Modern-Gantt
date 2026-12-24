@@ -6,6 +6,8 @@ import {
 } from "../../core/layout";
 import { CollisionService } from "../../services/CollisionService";
 import type { Task, TaskGroup, TaskListProps } from "../../types";
+import type { GanttTexts } from "../../locales/types";
+import { englishTexts } from "../../locales/en";
 import type { ResolvedColumn } from "./columns";
 import GroupIcon from "./GroupIcon";
 import GroupToggle from "./GroupToggle";
@@ -22,6 +24,9 @@ interface InternalTaskListProps extends TaskListProps {
   isVisible?: (index: number) => boolean;
   columns?: ResolvedColumn[];
   side?: string;
+  texts?: GanttTexts;
+  /** Shown at the edge of the list. */
+  children?: React.ReactNode;
 }
 
 /** Runs a click handler for Enter and Space on elements that are not buttons. */
@@ -35,7 +40,8 @@ const onActivate = (action: () => void) => (event: React.KeyboardEvent) => {
 /** The list of groups (and in the tree layout, tasks) left of the timeline. */
 const TaskList: React.FC<InternalTaskListProps> = ({
   tasks = [],
-  headerLabel = "Resources",
+  texts = englishTexts,
+  headerLabel = texts.resources,
   showIcon = false,
   showTaskCount = false,
   showDescription = true,
@@ -56,6 +62,8 @@ const TaskList: React.FC<InternalTaskListProps> = ({
   isVisible,
   columns = NO_COLUMNS,
   side,
+  renderGroup,
+  children,
 }) => {
   const isTree = layout === "tree";
 
@@ -95,12 +103,15 @@ const TaskList: React.FC<InternalTaskListProps> = ({
             group={group}
             isCollapsed={isCollapsed}
             onToggle={onToggleGroup}
+            texts={texts}
           />
           <span
             className="rmg-task-group-name"
             data-rmg-component="task-group-name"
           >
-            {group.name || "Unnamed"}
+            {renderGroup
+              ? renderGroup({ group, isCollapsed })
+              : group.name || texts.unnamedGroup}
           </span>
           {columns.length === 0 && (
             <span className="rmg-task-group-count">{group.tasks.length}</span>
@@ -181,33 +192,40 @@ const TaskList: React.FC<InternalTaskListProps> = ({
             ) : (
               <div className="rmg-list-row">
                 <div className="rmg-list-main">
-                  <div className="rmg-task-group-content">
-                    {showIcon && group.icon && <GroupIcon icon={group.icon} />}
-                    <div
-                      className="rmg-task-group-name"
-                      data-rmg-component="task-group-name"
-                      title={group.name}
-                    >
-                      {group.name || "Unnamed"}
-                    </div>
-                  </div>
-                  {showDescription && group.description && (
-                    <div
-                      className="rmg-task-group-description"
-                      data-rmg-component="task-group-description"
-                      title={group.description}
-                    >
-                      {group.description}
-                    </div>
-                  )}
-                  {showTaskCount && group.tasks?.length > 0 && (
-                    <div
-                      className="rmg-task-group-count"
-                      data-rmg-component="task-group-count"
-                    >
-                      {group.tasks.length}{" "}
-                      {group.tasks.length === 1 ? "task" : "tasks"}
-                    </div>
+                  {renderGroup ? (
+                    renderGroup({ group, isCollapsed: false })
+                  ) : (
+                    <>
+                      <div className="rmg-task-group-content">
+                        {showIcon && group.icon && (
+                          <GroupIcon icon={group.icon} />
+                        )}
+                        <div
+                          className="rmg-task-group-name"
+                          data-rmg-component="task-group-name"
+                          title={group.name}
+                        >
+                          {group.name || texts.unnamedGroup}
+                        </div>
+                      </div>
+                      {showDescription && group.description && (
+                        <div
+                          className="rmg-task-group-description"
+                          data-rmg-component="task-group-description"
+                          title={group.description}
+                        >
+                          {group.description}
+                        </div>
+                      )}
+                      {showTaskCount && group.tasks?.length > 0 && (
+                        <div
+                          className="rmg-task-group-count"
+                          data-rmg-component="task-group-count"
+                        >
+                          {texts.taskCount(group.tasks.length)}
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
                 {renderCells(group, null)}
@@ -216,6 +234,7 @@ const TaskList: React.FC<InternalTaskListProps> = ({
           </div>
         );
       })}
+      {children}
     </div>
   );
 };

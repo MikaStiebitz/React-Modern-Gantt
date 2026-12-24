@@ -1,4 +1,5 @@
 import React from "react";
+import type { GanttTexts } from "../../locales/types";
 import type { GanttToolbarItem } from "../../types";
 
 export interface ToolbarProps {
@@ -7,10 +8,11 @@ export interface ToolbarProps {
   titleClassName?: string;
   className?: string;
   todayLabel: string;
+  texts: GanttTexts;
   viewModes: React.ReactNode;
   onToday: () => void;
   onPage: (direction: -1 | 1) => void;
-  onZoom: (factor: number) => void;
+  onZoom: (direction: -1 | 1) => void;
   onFit: () => void;
 }
 
@@ -54,6 +56,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
   titleClassName = "",
   className = "",
   todayLabel,
+  texts,
   viewModes,
   onToday,
   onPage,
@@ -87,10 +90,14 @@ const Toolbar: React.FC<ToolbarProps> = ({
           <span className="rmg-toolbar-group">
             <IconButton
               icon="previous"
-              label="Earlier"
+              label={texts.earlier}
               onClick={() => onPage(-1)}
             />
-            <IconButton icon="next" label="Later" onClick={() => onPage(1)} />
+            <IconButton
+              icon="next"
+              label={texts.later}
+              onClick={() => onPage(1)}
+            />
           </span>
         );
       case "zoom":
@@ -98,19 +105,19 @@ const Toolbar: React.FC<ToolbarProps> = ({
           <span className="rmg-toolbar-group">
             <IconButton
               icon="minus"
-              label="Zoom out"
-              onClick={() => onZoom(0.8)}
+              label={texts.zoomOut}
+              onClick={() => onZoom(-1)}
             />
             <IconButton
               icon="plus"
-              label="Zoom in"
-              onClick={() => onZoom(1.25)}
+              label={texts.zoomIn}
+              onClick={() => onZoom(1)}
             />
           </span>
         );
       case "fit":
         return (
-          <IconButton icon="fit" label="Show everything" onClick={onFit} />
+          <IconButton icon="fit" label={texts.showEverything} onClick={onFit} />
         );
       default:
         return item;

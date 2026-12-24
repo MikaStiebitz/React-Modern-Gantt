@@ -34,11 +34,11 @@ export function Plan() {
 }
 ```
 
-`useGanttState(initial)` returns `tasks`, `setTasks`, `apply(operations, options?)`, `undo`, `redo`, `canUndo`, `canRedo`, `chartProps`.
+`useGanttState(initial, { historyLimit?, autoSchedule?, calendar? })` returns `tasks`, `setTasks`, `apply(operations, options?)`, `undo`, `redo`, `canUndo`, `canRedo`, `chartProps`.
 
 ## Data
 
-Task: `id`, `name`, `startDate`, `endDate` (Date, ISO string or timestamp), `color`, `percent` (0 to 100), `dependencies` (list of `"id"` or `"id:TYPE+LAG"`, with FS, SS, FF, SF and a lag in days), `milestone`, `locked`, `baseline: { startDate, endDate }`, plus any fields of your own.
+Task: `id`, `name`, `startDate`, `endDate` (Date, ISO string or timestamp), `color`, `percent` (0 to 100), `dependencies` (list of `"id"` or `"id:TYPE+LAG"`, with FS, SS, FF, SF and a lag in days), `milestone`, `locked`, `baseline: { startDate, endDate }`, `minDate`, `maxDate` (limits), `deadline` (only marked), plus any fields of your own.
 
 Group: `id`, `name`, `description`, `icon` (text or SVG markup), `tasks`, plus any fields of your own.
 
@@ -55,6 +55,8 @@ Data and time
 - `weekStartsOn`: 0 (Sunday) to 6
 - `endDateMode`: "auto" | "inclusive" | "exclusive", for end dates at midnight
 - `locale`: a locale from `date-fns/locale`
+- `texts`: words of the chart. Complete translations: `englishTexts`, `germanTexts`, `spanishTexts`, `frenchTexts` from `react-modern-gantt/locales`. Single entries are enough, such as `{ resources: "Crew", viewModes: { day: "Daily" } }`
+- `dateFormats`: `{ date, shortDate, time, timeWithSeconds, columns: { [viewMode]: format }, bands: { [viewMode]: format } }`. A format is a date-fns pattern or `(date) => string`
 
 Layout
 - `title`, `headerLabel`
@@ -63,8 +65,8 @@ Layout
 - `toolbar`: list of "title", "spacer", "viewModes", "today", "navigation", "zoom", "fit" or React elements, or `false`
 - `toolbarPosition`: "top" | "bottom"
 - `taskListPosition`: "left" | "right" | "inline" | "hidden"
-- `taskListWidth`
-- `columns`: list of "start", "end", "duration", "progress", "predecessors" or `{ id, header, width, align, render({ task, group }) }`
+- `taskListWidth`, `allowListResize`, `onTaskListWidthChange(width)`
+- `columns`: list of "start", "end", "duration", "progress", "predecessors", "slack", "deadline" or `{ id, header, width, align, render({ task, group }) }`
 - `timelineHeaderPosition`: "top" | "bottom" | "hidden"
 - `showTimelineHeader`: `false` leaves out the upper row of dates
 - `taskLabels`: "inside" | "above" | "outside" | "none"
@@ -72,13 +74,15 @@ Layout
 - `rowHeight`, `unitWidth`, `fontSize`, `maxHeight`: sizes
 - `collapsedGroups`, `defaultCollapsedGroups`, `onCollapsedGroupsChange`
 - `emptyState`
+- `filterTask(task, group)`, `sortTasks(a, b)`, `hideEmptyGroups`: only change what is shown, never the data
+- `tuning`: `{ minUnitWidth, maxUnitWidth, zoomStep, minBarWidth, virtualizeFrom, holdDelay, edgeSize, edgeSpeed }`
 
 Look
 - `theme`: "default" | "glass" | "aurora" | "minimal" | "soft" | "contrast" | "blueprint", or an object of tokens
 - `colorMode`: "light" | "dark" | "system"
 - `darkMode`: older name for `colorMode="dark"`
 - `styles`: class names for container, title, header, taskList, timeline, todayMarker, taskRow, taskItem, tooltip
-- `tooltip`: rows, a list of "group", "start", "end", "duration", "progress", "predecessors" or `{ id, label, render({ task, group }) }`, or `false`
+- `tooltip`: rows, a list of "group", "start", "end", "duration", "progress", "predecessors", "slack", "deadline" or `{ id, label, render({ task, group }) }`, or `false`
 - `getTaskColor({ task, isHovered, isDragging })`
 - `showProgress`, `highlightWeekends`, `showCurrentDateMarker`, `todayLabel`
 - `markers`: list of `{ date, endDate?, label?, color? }`
@@ -91,12 +95,25 @@ Editing
 - `snap`: "auto" (days, or round times in short views) | "none" | `{ unit, step }` with a unit from "second" to "year"
 - `timeStep`: snap step in minutes
 - `smoothDragging`, `movementThreshold`
+- `progressStep`: percent per step, default 1
+- `allowRename`: double click or F2, default `false`
+- `canEditTask(task, group, action)`: action is "move" | "resize" | "progress" | "regroup" | "link" | "rename" | "delete"
+- `validateChange({ type, task, previous, groupId, others, tasks })`: return `true`, or `false` or a reason to refuse. Runs while dragging, so it must be fast and synchronous
+- `shortcuts`: `{ [action]: "Mod+x" | string[] | false }`, or `false` for no keys at all
+- `selectionMode`: "multiple" | "single" | "none"
+- `selectedTaskIds`, `defaultSelectedTaskIds`, `onSelectionChange(ids)`
+
+Working days and limits
+- `calendar`: `{ workingDays?: number[], holidays?: (date | { date, endDate?, name? })[], extraWorkingDays?: date[] }`, `{}` for Monday to Friday. Tasks keep their number of working days and never start or end on a free day. Lag counts working days. Whole days only, no working hours
+- `minDate`, `maxDate`: limits for all tasks
 
 Dependencies and planning
 - `showDependencyLinks`, `dependencyLinks` (extra links, or "auto")
 - `allowDependencyEdit`: connect and disconnect with the pointer
 - `autoSchedule`: `false` | "push" | "chain"
 - `showCriticalPath`, `showBaselines`
+- `linkShape`: "rounded" | "square" | "curved"
+- `getLinkColor(link, isCritical)`: a CSS colour or `undefined`
 
 Scrolling and zoom
 - `infiniteScroll`, `onTimelineExtend`
@@ -111,15 +128,17 @@ Events
 - `onTaskDelete(task, group)`: enables the Delete key
 - `onDependencyCreate(link)`, `onDependencyDelete(link)`
 - `onTaskClick(task, group)`, `onTaskDoubleClick(task)`, `onTaskSelect(task, isSelected)`, `onGroupClick(group)`
+- `onTaskContextMenu(event, task, group)`: right click or menu key
 - `onViewModeChange(mode)`, `onVisibleRangeChange({ start, end })`
 
 Replacing parts
-- `renderTooltip({ task, group, start, end, duration, rows, dragType, heldBy })`
+- `renderTooltip({ task, group, start, end, duration, rows, dragType, heldBy, problem })`
+- `renderGroup({ group, isCollapsed })`: the name of a group
 - `renderTask`, `renderHeader`, `renderTaskList`, `renderTimelineHeader`, `renderViewModeSelector`
 
 ## Ref
 
-`scrollToDate(date)`, `scrollToToday()`, `scrollToTask(id)`, `zoomIn()`, `zoomOut()`, `resetZoom()`, `zoomToFit()`, `getVisibleRange()`, `exportChart(options)`, `getDataUrl(format)`, `getBlob(format)`, `copyToClipboard()`, `getContainerElement()`.
+`scrollToDate(date)`, `scrollToToday()`, `scrollToTask(id)`, `zoomIn()`, `zoomOut()`, `resetZoom()`, `zoomToFit()`, `arrange("fix" | "earliest")` (moves tasks that break a link), `getVisibleRange()`, `exportChart(options)`, `getDataUrl(format)`, `getBlob(format)`, `copyToClipboard()`, `getContainerElement()`.
 
 ## Templates
 
@@ -134,17 +153,17 @@ Names: roadmap, sprint, shifts, rundown, launch, construction, thesis. The resul
 
 `react-modern-gantt/agent` does not need React.
 
-- `applyGanttOperations(tasks, operations, { autoSchedule? })` returns `{ tasks, results }`. The input is not changed. Each result has `ok`, `type`, `id` and `error`.
+- `applyGanttOperations(tasks, operations, { autoSchedule?, calendar? })` returns `{ tasks, results }`. The input is not changed. Each result has `ok`, `type`, `id` and `error`.
 - `ganttTools`: tool definitions with `name`, `description`, `inputSchema`. A call becomes `{ type: call.name, ...call.input }`.
-- `describeGantt(tasks, { now? })`: the plan as short text for a prompt.
+- `describeGantt(tasks, { now?, calendar? })`: the plan as short text for a prompt.
 - `ganttJsonSchema`: schema of a whole plan for structured output.
 - `parseGantt(text)` returns `{ tasks, problems }`, `serializeGantt(tasks)` returns plain JSON data.
 
-Operation types: add_group, update_group, remove_group, add_task, update_task, move_task, remove_task, link_tasks, unlink_tasks.
+Operation types: add_group, update_group, remove_group, add_task, update_task, move_task, remove_task, link_tasks, unlink_tasks, arrange_tasks.
 
 ## Core without React
 
-`react-modern-gantt/core`: `createTimeScale`, `layoutGroup`, `resolveDrag`, `resolveNudge`, `snapToGrid`, `pushDependents`, `getCriticalPath`, `findDependencyCycle`, `createsCycle`, `parseDependency`, `formatDependency`, `getTaskSpan`, `normalizeGroups`.
+`react-modern-gantt/core`: `createTimeScale`, `layoutGroup`, `resolveDrag`, `resolveNudge`, `snapToGrid`, `pushDependents`, `schedulePlan`, `getCriticalPath`, `getSlack`, `createWorkCalendar`, `findDependencyCycle`, `createsCycle`, `parseDependency`, `formatDependency`, `getTaskSpan`, `normalizeGroups`.
 
 ## Export
 

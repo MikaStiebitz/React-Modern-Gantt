@@ -3,7 +3,8 @@
  *
  * Import the stylesheet once in your app: `react-modern-gantt/styles.css`.
  * More entry points: `/core` (dates and scheduling without React), `/templates`
- * (ready-made charts) and `/agent` (tools for AI agents).
+ * (ready-made charts), `/locales` (translations) and `/agent` (tools for AI
+ * agents).
  *
  * @module react-modern-gantt
  */
@@ -27,7 +28,11 @@ export { Tooltip, ViewModeSelector } from "./components/ui";
 
 // Hooks
 export { useGanttExport, useGanttState } from "./hooks";
-export type { UseGanttExportReturn, UseGanttStateReturn } from "./hooks";
+export type {
+  GanttStateOptions,
+  UseGanttExportReturn,
+  UseGanttStateReturn,
+} from "./hooks";
 
 // Types
 export type {
@@ -69,6 +74,12 @@ export type {
   GanttToolbarItem,
   GanttTooltipItem,
   GanttTooltipRow,
+  DateFormat,
+  GanttDateFormats,
+  GanttChange,
+  GanttTuning,
+  GroupRenderProps,
+  TaskEditAction,
 
   // Export types
   ExportFormat,
@@ -112,11 +123,18 @@ export {
 } from "./themes";
 export type { GanttTheme, GanttThemeName, GanttThemeTokens } from "./themes";
 
+// Words and keys. Complete translations are in `react-modern-gantt/locales`.
+export type { GanttTexts, GanttTextsInput } from "./locales/types";
+export type { GanttAction, GanttShortcuts } from "./utils/shortcuts";
+
 // Core building blocks that appear in the props
 export type {
+  CalendarOptions,
   EndDateMode,
   GanttLayout,
   GanttTaskLabels,
+  Holiday,
+  LinkShape,
   SnapOption,
   SnapStep,
   WeekStart,

@@ -23,6 +23,12 @@ export interface Task {
   baseline?: { startDate: Date; endDate: Date };
   /** Excludes this task from dragging, resizing and progress editing. */
   locked?: boolean;
+  /** The task cannot start before this date. */
+  minDate?: Date;
+  /** The task has to end by this date. A date without a time includes the day. */
+  maxDate?: Date;
+  /** Marked in the chart. Unlike `maxDate`, it may be missed. */
+  deadline?: Date;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- custom fields are part of the public contract
   [key: string]: any;
 }
@@ -41,7 +47,7 @@ export interface TaskGroup {
 /** A task as you may pass it in: dates can also be ISO strings or timestamps. */
 export interface TaskInput extends Omit<
   Task,
-  "startDate" | "endDate" | "baseline"
+  "startDate" | "endDate" | "baseline" | "minDate" | "maxDate" | "deadline"
 > {
   id: string;
   name: string;
@@ -49,6 +55,9 @@ export interface TaskInput extends Omit<
   /** Optional for milestones, which fall back to `startDate`. */
   endDate?: DateInput;
   baseline?: { startDate: DateInput; endDate: DateInput };
+  minDate?: DateInput;
+  maxDate?: DateInput;
+  deadline?: DateInput;
 }
 
 export interface TaskGroupInput extends Omit<TaskGroup, "tasks"> {

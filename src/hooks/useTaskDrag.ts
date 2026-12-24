@@ -3,7 +3,7 @@ import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 import {
   resolveDrag,
   type DateDragType,
-  type DragBounds,
+  type DragRules,
   type TaskShift,
 } from "../core/drag";
 import { getTaskSpan, toEndDate, type EndDateMode } from "../core/normalize";
@@ -58,13 +58,24 @@ interface UseTaskDragOptions {
   scale: TimeScale;
   snap: SnapStep;
   endDateMode?: EndDateMode;
-  /** Limits for tasks, or null when the timeline can grow. */
-  bounds: DragBounds | null;
+  /** Working days, limits and permissions of a task. */
+  getRules: (
+    task: Task,
+    groupId: string,
+  ) => DragRules & { canMove: boolean; canRegroup: boolean };
+  /** Progress moves in steps of this many percent. */
+  progressStep: number;
+  minBarWidth: number;
+  /** How long a finger has to rest on a task before it can be dragged. */
+  holdDelay: number;
+  /** Distance from the edge where dragging starts to scroll. */
+  edgeSize: number;
+  /** Pixels per second at the very edge. */
+  edgeSpeed: number;
   /** Follow the pointer between two snap positions. */
   smooth: boolean;
   /** Pixels the pointer has to travel before a click becomes a drag. */
   threshold: number;
-  allowRegroup?: boolean;
   onCommit: (change: DragPreview) => void;
   onDraw?: (groupId: string, startDate: Date, endDate: Date) => void;
   onLink?: (link: DependencyLink) => void;
@@ -121,12 +132,8 @@ function getLink(
   return { from: target.id, to: taskId, type: isFarEdge ? "SS" : "FS" };
 }
 
-/** How long a finger has to rest on a task before it can be dragged. */
-const HOLD_MS = 280;
 /** A finger that moves further than this in the meantime wants to scroll. */
 const HOLD_TOLERANCE = 8;
-const EDGE_SIZE = 48;
-const EDGE_SPEED = 1_100; // pixels per second at the very edge
 
 /**
  * Moves, resizes and draws tasks with mouse, touch or pen.
@@ -151,7 +158,13 @@ export function useTaskDrag(options: UseTaskDragOptions) {
     const grid = latestRef.current.gridRef.current;
     if (!current || !current.active || !grid) return;
 
-    const { scale: now, snap, endDateMode, bounds, smooth } = latestRef.current;
+    const {
+      scale: now,
+      snap,
+      endDateMode,
+      smooth,
+      minBarWidth,
+    } = latestRef.current;
     // The grid moves with scrolling, so this is the position in the timeline.
     const x = current.clientX - grid.getBoundingClientRect().left;
     const pointer = { clientX: current.clientX, clientY: current.clientY };
@@ -205,7 +218,12 @@ export function useTaskDrag(options: UseTaskDragOptions) {
 
     if (current.kind === "progress") {
       const ratio = (x - current.grabOffset - left) / Math.max(1, right - left);
-      const percent = Math.round(Math.min(1, Math.max(0, ratio)) * 100);
+      const step = Math.max(1, latestRef.current.progressStep);
+      // Both ends can always be reached, whatever the step is.
+      const percent =
+        ratio >= 1
+          ? 100
+          : Math.min(100, Math.round((Math.max(0, ratio) * 100) / step) * step);
       current.preview = {
         type: "progress",
         steps: 0,
@@ -221,18 +239,24 @@ export function useTaskDrag(options: UseTaskDragOptions) {
       return;
     }
 
-    const result = resolveDrag({
-      task,
-      type: current.kind,
-      edgeX: x - current.grabOffset,
-      scale: now,
-      snap,
-      endDateMode,
-      bounds,
-    });
+    const rules = latestRef.current.getRules(task, current.groupId);
+    const isFixed = current.kind === "move" && !rules.canMove;
+    const result = isFixed
+      ? { task, steps: 0, snap, x: left, width: right - left }
+      : resolveDrag({
+          task,
+          type: current.kind,
+          edgeX: x - current.grabOffset,
+          scale: now,
+          snap,
+          endDateMode,
+          bounds: rules.limits,
+          calendar: rules.calendar,
+          minWidth: minBarWidth,
+        });
 
     let toGroupId = current.groupId;
-    if (current.kind === "move" && latestRef.current.allowRegroup) {
+    if (current.kind === "move" && rules.canRegroup) {
       const rows = grid.querySelectorAll<HTMLElement>("[data-drop-group]");
       for (const row of rows) {
         const rect = row.getBoundingClientRect();
@@ -247,7 +271,7 @@ export function useTaskDrag(options: UseTaskDragOptions) {
     if (!smooth) {
       const snapped = getTaskSpan(result.task, endDateMode);
       drawX = now.dateToX(snapped.start);
-      width = Math.max(8, now.dateToX(snapped.end) - drawX);
+      width = Math.max(minBarWidth, now.dateToX(snapped.end) - drawX);
     }
     current.preview = {
       type: current.kind,
@@ -376,16 +400,17 @@ export function useTaskDrag(options: UseTaskDragOptions) {
           element,
           latestRef.current.listRef?.current,
         );
+        const { edgeSize, edgeSpeed } = latestRef.current;
         const speed = (position: number, from: number, to: number) => {
-          if (position < from + EDGE_SIZE) {
-            return -Math.min(1, (from + EDGE_SIZE - position) / EDGE_SIZE);
+          if (position < from + edgeSize) {
+            return -Math.min(1, (from + edgeSize - position) / edgeSize);
           }
-          if (position > to - EDGE_SIZE) {
-            return Math.min(1, (position - to + EDGE_SIZE) / EDGE_SIZE);
+          if (position > to - edgeSize) {
+            return Math.min(1, (position - to + edgeSize) / edgeSize);
           }
           return 0;
         };
-        const step = (EDGE_SPEED * elapsed) / 1000;
+        const step = (edgeSpeed * elapsed) / 1000;
         const dx =
           current.kind === "progress"
             ? 0
@@ -448,7 +473,7 @@ export function useTaskDrag(options: UseTaskDragOptions) {
         holdTimer = window.setTimeout(() => {
           activate();
           update();
-        }, HOLD_MS);
+        }, latestRef.current.holdDelay);
       }
     },
     [finish, latestRef, update],

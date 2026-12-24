@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { format, type Locale } from "date-fns";
+import { format } from "date-fns";
 import type { TimeUnit } from "../../core/timeScale";
 import { ViewMode } from "../../types/enums";
 import {
@@ -8,6 +8,7 @@ import {
   formatUnit,
   getBands,
   isTimeView,
+  type FormatOptions,
 } from "../../utils/format";
 
 interface TimelineHeaderProps {
@@ -18,7 +19,8 @@ interface TimelineHeaderProps {
   viewMode: ViewMode;
   /** Unit that contains today, or -1. */
   currentIndex: number;
-  locale?: Locale;
+  /** How dates are written. */
+  options: FormatOptions;
   showBands: boolean;
   /** Marks the time that a dragged task covers. */
   highlight?: { x: number; width: number } | null;
@@ -32,7 +34,7 @@ const TimelineHeader: React.FC<TimelineHeaderProps> = ({
   unitWidth,
   viewMode,
   currentIndex,
-  locale,
+  options,
   showBands,
   highlight,
   className = "",
@@ -41,15 +43,39 @@ const TimelineHeader: React.FC<TimelineHeaderProps> = ({
     () => (showBands ? getBands(units, viewMode) : []),
     [showBands, units, viewMode],
   );
+  const { locale, dateFormats, calendar } = options;
+  const isOwnFormat = Boolean(
+    dateFormats?.columns?.[viewMode as `${ViewMode}`] ??
+    (isTimeView(viewMode) &&
+      (viewMode === ViewMode.SECOND
+        ? dateFormats?.timeWithSeconds
+        : dateFormats?.time)),
+  );
   const first = units[0];
   const hasLabel = createLabelFilter(
     viewMode,
     unitWidth,
     first ? (first.end.getTime() - first.start.getTime()) / 1000 : 1,
+    // Digits are about 7px wide, and labels need some space between them.
+    isOwnFormat && first
+      ? formatUnit(first.start, viewMode, options).length * 7 + 6
+      : undefined,
   );
+  const describeUnit = (date: Date) => {
+    const day = format(date, "PPP", { locale });
+    const isDay = viewMode === ViewMode.DAY || isTimeView(viewMode);
+    return [
+      day,
+      isTimeView(viewMode) && label(date),
+      isDay && calendar?.getHoliday(date),
+    ]
+      .filter(Boolean)
+      .join(", ");
+  };
   const label = (date: Date) => {
-    const text = formatUnit(date, viewMode, locale);
+    const text = formatUnit(date, viewMode, options);
     const needsYear =
+      !isOwnFormat &&
       !showBands &&
       (viewMode === ViewMode.MONTH || viewMode === ViewMode.QUARTER);
     return needsYear ? `${text} ${date.getFullYear()}` : text;
@@ -80,7 +106,7 @@ const TimelineHeader: React.FC<TimelineHeaderProps> = ({
               data-rmg-component="timeline-unit-higher"
             >
               <span className="rmg-timeline-band-label">
-                {formatBand(band.start, viewMode, locale, band.width)}
+                {formatBand(band.start, viewMode, options, band.width)}
               </span>
             </div>
           ))}
@@ -103,21 +129,19 @@ const TimelineHeader: React.FC<TimelineHeaderProps> = ({
               unit.index === currentIndex ? "rmg-timeline-unit-current" : ""
             }`}
             style={{ left: `${unit.x}px`, width: `${unit.width}px` }}
-            title={
-              isTimeView(viewMode)
-                ? `${format(unit.start, "PPP", { locale })}, ${label(unit.start)}`
-                : format(unit.start, "PPP", { locale })
-            }
+            title={describeUnit(unit.start)}
             data-timeunit={unit.start.toISOString()}
             data-rmg-component="timeline-unit"
           >
             {hasLabel(unit.start) && (
               <>
-                {viewMode === ViewMode.DAY && unitWidth >= 34 && (
-                  <span className="rmg-timeline-weekday">
-                    {format(unit.start, "EEEEE", { locale })}
-                  </span>
-                )}
+                {viewMode === ViewMode.DAY &&
+                  unitWidth >= 34 &&
+                  !isOwnFormat && (
+                    <span className="rmg-timeline-weekday">
+                      {format(unit.start, "EEEEE", { locale })}
+                    </span>
+                  )}
                 <span className="rmg-timeline-unit-label">
                   {label(unit.start)}
                 </span>

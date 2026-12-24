@@ -33,7 +33,7 @@ const Timeline: React.FC<TimelineProps> = ({
       unitWidth={unitWidth}
       viewMode={viewMode}
       currentIndex={currentMonthIndex}
-      locale={resolveLocale(locale)}
+      options={{ locale: resolveLocale(locale) }}
       showBands={showTimelineHeader && hasBands(viewMode)}
       className={className}
     />

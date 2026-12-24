@@ -19,9 +19,10 @@ Try it: drag **Copy** to Ben, draw a new task on an empty part of a row, or sele
 | `allowRegroup`        | `false` | Dropping tasks into another group                   |
 | `onTaskCreate`        | none    | Drawing a task on an empty row                      |
 | `onTaskDelete`        | none    | Deleting the focused task with the Delete key       |
+| `allowRename`         | `false` | Renaming with a double click or F2                  |
 | `allowDependencyEdit` | `false` | Creating and removing links                         |
 
-A single task is protected with `locked: true`.
+A single task is protected with `locked: true`. For finer rules, limits and working days, see [Working days and rules](/docs/planning-rules).
 
 ## Steps
 
@@ -44,19 +45,33 @@ Set your own steps with `snap`:
 <GanttChart snap="none" />
 ```
 
+The progress moves in steps of one percent. `progressStep={10}` makes it easier to hit round numbers.
+
 A move never changes the length of a task, and resizing never moves the other end.
 
 ## Several tasks at once
 
 Hold Ctrl or Cmd and click to select more than one task. They move together, by pointer and by keyboard.
 
+`selectionMode="single"` allows only one, `"none"` turns selecting off. To control the selection yourself, for example for a panel with details, pass `selectedTaskIds` and `onSelectionChange`:
+
+```tsx
+const [selected, setSelected] = useState<string[]>([]);
+
+<GanttChart selectedTaskIds={selected} onSelectionChange={setSelected} />;
+```
+
+## A menu for tasks
+
+`onTaskContextMenu(event, task, group)` runs on a right click and on the menu key. Call `event.preventDefault()` and open your own menu.
+
 ## Cancel and undo
 
 Escape cancels a drag. `useGanttState` offers `undo`, `redo`, `canUndo` and `canRedo`. One gesture is one step, even if it pushed ten other tasks.
 
-## Check changes before they count
+## Refuse a change afterwards
 
-You hold the data, so you can refuse a change by not storing it. The chart then goes back to your data:
+To stop a change while it happens, use [`validateChange`](/docs/planning-rules). You also hold the data, so you can refuse a change by not storing it. The chart then goes back to your data:
 
 ```tsx
 <GanttChart

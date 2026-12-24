@@ -1,6 +1,6 @@
 {
   "name": "react-modern-gantt",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Interactive Gantt chart for React: drag and drop, dependencies, infinite scroll, seven themes, ready-made templates and tools for AI agents",
   "keywords": [
     "react",
@@ -69,6 +69,16 @@
       "require": {
         "types": "./dist/agent.d.cts",
         "default": "./dist/agent.cjs"
+      }
+    },
+    "./locales": {
+      "import": {
+        "types": "./dist/locales.d.ts",
+        "default": "./dist/locales.js"
+      },
+      "require": {
+        "types": "./dist/locales.d.cts",
+        "default": "./dist/locales.cjs"
       }
     },
     "./styles.css": "./dist/index.css",

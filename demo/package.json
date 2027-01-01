@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@fontsource-variable/mona-sans": "^5.3.1",
-    "@fontsource/commit-mono": "^5.3.1",
+    "@fontsource/commit-mono": "^6.0.1",
     "date-fns": "^4.4.0",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
